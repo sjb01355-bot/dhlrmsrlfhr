@@ -124,7 +124,7 @@ function authorForm(restore){
    $('#dialog').close();receive(result);
    $('#notice').textContent=(restore?'작성자를 연결했습니다.':'작성자를 등록했습니다.')+
     (saved?'':' 브라우저에 자동 저장할 수 없어 작성자 키를 따로 보관해 주세요.');
-   if(!restore||!saved)authorInfo();
+   if(!saved)authorInfo();
   }catch(error){showError(error)}
   finally{busy=false;buttons.forEach(b=>b.disabled=false)}
  });
