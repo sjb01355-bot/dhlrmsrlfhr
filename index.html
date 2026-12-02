@@ -7,7 +7,7 @@
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#18283a;background:#f2f5fa;--line:#dbe3ef;--blue:#224ec7;--muted:#52647c}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #5484ef;outline-offset:2px}header{background:#142848;color:white;padding:16px max(20px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}.brand small{color:#c7d6f1;display:block}.brand strong{font-size:21px}.role{display:grid;gap:3px;font-size:12px}.role select{background:#fff;color:#18283a;border-radius:8px;padding:7px}.nav{background:white;border-bottom:1px solid var(--line)}nav{max-width:1120px;margin:auto;display:flex;gap:12px;padding:0 14px}.tab{border:0;background:transparent;min-height:50px;padding:0 10px;border-bottom:3px solid transparent}.tab[aria-current]{border-color:var(--blue);color:var(--blue);font-weight:700}main{max-width:1120px;margin:auto;padding:25px 16px}.hero{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}.hero h1{font-size:32px;letter-spacing:-.06em;margin:0}.hero p{color:var(--muted);margin:4px 0 0}.primary,.plain{padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;min-height:42px;white-space:nowrap}.primary{background:var(--blue);color:white;border-color:var(--blue);font-weight:700}.surface{background:white;border:1px solid var(--line);border-radius:14px;padding:16px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:15px}.summary div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}.summary strong{display:block;font-size:24px;color:var(--blue)}.item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;border-bottom:1px solid var(--line);padding:13px 0}.item:first-child{padding-top:0}.item:last-child{border-bottom:0;padding-bottom:0}.item h2{font-size:17px;margin:5px 0}.item p{margin:0;color:var(--muted);overflow-wrap:anywhere}.pill{display:inline-block;background:#e8efff;color:#29458c;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700}.pill.done{background:#e1f4eb;color:#14633f}.pill.back{background:#fff1e0;color:#814509}.empty{color:var(--muted);margin:5px 0}.notice{margin:0 0 12px;color:#1a6848;font-weight:650}.notice:empty,.warning:empty{display:none}dialog{border:1px solid var(--line);border-radius:15px;color:inherit;width:min(610px,calc(100% - 24px));max-height:92dvh;padding:20px}dialog::backdrop{background:#10274699}dialog h2{margin:0 0 12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.full{grid-column:1/-1}form label{display:grid;gap:3px}input,select,textarea{border:1px solid #9eb0c9;border-radius:7px;background:#fff;padding:8px;min-width:0;min-height:42px}textarea{min-height:62px}.actions,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.actions{justify-content:flex-end;margin-top:13px}.warning{color:#942b18;background:#fff1e7;border-radius:6px;padding:7px}.facts{display:grid;grid-template-columns:115px minmax(0,1fr);gap:7px;margin:10px 0}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.facts dt{color:var(--muted)}.audit{font-size:13px;color:var(--muted);padding-left:20px}.sheet{margin-top:13px;overflow:auto}.paper{min-width:850px;color:#151515}.paper h2{text-align:center;margin:6px}.paper table{border-collapse:collapse;width:100%;font-size:12px}.paper td,.paper th{border:1px solid #667082;text-align:center;padding:6px 4px;overflow-wrap:anywhere}.paper td.wrap{white-space:pre-wrap;text-align:left}.paper th{background:#ecf0fa}.paper .cover{display:grid;grid-template-columns:1fr 275px;align-items:end;gap:10px;margin-bottom:8px}.cover td{height:29px}.paper small{display:block;margin-top:8px}.paper col.content{width:22%}
-@media(max-width:550px){header{padding:12px}.brand strong{font-size:18px}nav{gap:2px;padding:0 4px}.tab{font-size:13px;padding:0 7px}.hero h1{font-size:25px}.summary{grid-template-columns:1fr 1fr}.item h2{font-size:15px}.item .plain{padding:5px 9px}}
+@media(max-width:550px){header{padding:12px}.brand strong{font-size:18px}nav{gap:2px;padding:0 4px;overflow:auto}.tab{white-space:nowrap}.tab{font-size:13px;padding:0 7px}.hero h1{font-size:25px}.summary{grid-template-columns:1fr 1fr}.item h2{font-size:15px}.item .plain{padding:5px 9px}}
 @media print{@page{size:A4 landscape;margin:10mm}body{background:white}header,.nav,.hero,.toolbar,.notice{display:none!important}main{padding:0;max-width:none}.sheet{margin:0;overflow:visible;border:0;padding:0}.paper{min-width:0}.paper table{font-size:9px}.paper thead{display:table-header-group}.paper tr{break-inside:avoid}.paper th{print-color-adjust:exact}}
 </style>
 </head>
@@ -22,7 +22,7 @@ const $=q=>document.querySelector(q);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const stamp=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(new Date());
-let person={name:'김하늘',team:'운영지원팀',job:'사회복지사'}, manager='이다온';
+let person={name:'김하늘',team:'기획지원팀',job:'사회복지사'}, manager='이다온';
 const stages={pre:'사전 확인 대기',ready:'사전 확인 완료',post:'복귀 확인 대기',done:'완료',back:'보완 요청',postBack:'복귀 보완 요청'};
 const transports=['관차','자차','도보','대중교통','기타'];
 const tabs={mine:['내 외근기록','신청부터 복귀 확인까지 한눈에 확인하세요.'],queue:['팀장 확인함','사전 확인과 복귀 확인이 필요한 외근입니다.'],report:['월별 기록부','팀의 완료된 외근을 기존 양식으로 인쇄합니다.']};
@@ -31,6 +31,9 @@ const store='yangju-fieldwork-demo-v1';
 const online=Boolean(window.google && google.script && google.script.run);
 let records=online?[]:[initial],role='staff',view='mine',month=date.slice(0,7);
 let ready=!online, busy=false;
+const keyStore='yangju-fieldwork-author-v1';
+let authorKey='', pendingKey='';
+if(online)try{authorKey=localStorage.getItem(keyStore)||''}catch{}
 if(!online)try{const saved=JSON.parse(localStorage.getItem(store));if(Array.isArray(saved))records=saved}catch{}
 function rpc(method,...args){
  return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));
@@ -48,8 +51,8 @@ function showError(error){
 async function refresh(){
  if(busy)return;
  busy=true;
- try{receive(await rpc('loadFieldwork'));$('#notice').textContent=''}
- catch(error){showError(error)}
+ try{receive(await rpc('loadFieldwork',authorKey));$('#notice').textContent=''}
+ catch(error){ready=false;records=[];role='staff';view='mine';$('#account').textContent='';render();showError(error)}
  finally{busy=false}
 }
 async function submit(operation,r,values,message,id){
@@ -58,7 +61,7 @@ async function submit(operation,r,values,message,id){
  const controls=Array.from(document.querySelectorAll('#body button'));
  controls.forEach(b=>b.disabled=true);
  try{
-  const result=await rpc('changeFieldwork',{operation,id:r?.id||id,version:r?.version||0,values});
+  const result=await rpc('changeFieldwork',{key:authorKey,operation,id:r?.id||id,version:r?.version||0,values});
   $('#dialog').close();receive(result);$('#notice').textContent=message;
  }catch(error){showError(error)}
  finally{busy=false;controls.forEach(b=>b.disabled=false)}
@@ -80,8 +83,14 @@ function report(){
 function render(){
  $('#nav').innerHTML=(role==='staff'?['mine']:online?['mine','queue','report']:['queue','report']).map(t=>'<button class="tab" data-view="'+t+'" '+(t===view?'aria-current="page"':'')+'>'+tabs[t][0]+'</button>').join('');
  $('#title').textContent=tabs[view][0];$('#subtitle').textContent=tabs[view][1];$('#new').hidden=!ready||view!=='mine';
- if(!ready){$('#content').innerHTML='<p>기관 계정을 확인하고 있습니다.</p><button class="plain" data-refresh>다시 연결</button>';return}
- if(online)$('#nav').insertAdjacentHTML('beforeend','<button class="tab" data-refresh>새로고침</button>');
+ if(!ready){
+  $('#nav').innerHTML='';
+  $('#title').textContent='작성자 등록';
+  $('#subtitle').textContent='기획지원팀 외근기록을 쓰려면 이름과 직위를 한 번 등록하세요.';
+  $('#content').innerHTML='<section class="surface"><div class="toolbar"><button class="primary" data-register>작성자 등록</button><button class="plain" data-restore>기존 작성자 키로 연결</button></div></section>';
+  return;
+ }
+ if(online)$('#nav').insertAdjacentHTML('beforeend','<button class="tab" data-refresh>새로고침</button><button class="tab" data-author>작성자 정보</button>');
  const sorted=records.filter(r=>view!=='mine'||owns(r)).slice().reverse();
  if(view==='report'){$('#content').innerHTML=report();return}
  const queue=sorted.filter(r=>['pre','post'].includes(r.state)&&(!online||(r.teamScope&&!r.own)));
@@ -93,6 +102,47 @@ function modal(title,html){
  if(!$('#dialog').open)$('#dialog').showModal();
 }
 const close='<button class="plain" type="button" data-close>닫기</button>';
+function authorForm(restore){
+ modal(restore?'기존 작성자 연결':'작성자 등록',
+  '<form id="form"><div class="fields">'+(restore?
+    '<label class="full">작성자 키<input name="key" required minlength="64" maxlength="64" autocomplete="off"></label>':
+    input('이름','name','text','')+input('직위','job','text','')+
+    '<label class="full">등록 코드<input name="code" required type="password" maxlength="160" autocomplete="off"></label>')+
+   '</div><p class="warning" role="alert"></p><div class="actions">'+close+
+   '<button class="primary">'+(restore?'연결':'등록')+'</button></div></form>');
+ bind(async values=>{
+  if(busy)return;
+  const key=restore?values.key.toLowerCase():(pendingKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join(''));
+  busy=true;
+  const buttons=Array.from(document.querySelectorAll('#body button'));
+  buttons.forEach(b=>b.disabled=true);
+  try{
+   const result=restore?await rpc('loadFieldwork',key):await rpc('registerAuthor',{...values,key});
+   authorKey=key;pendingKey='';
+   let saved=true;
+   try{localStorage.setItem(keyStore,key)}catch{saved=false}
+   $('#dialog').close();receive(result);
+   $('#notice').textContent=(restore?'작성자를 연결했습니다.':'작성자를 등록했습니다.')+
+    (saved?'':' 브라우저에 자동 저장할 수 없어 작성자 키를 따로 보관해 주세요.');
+   if(!restore||!saved)authorInfo();
+  }catch(error){showError(error)}
+  finally{busy=false;buttons.forEach(b=>b.disabled=false)}
+ });
+}
+function authorInfo(){
+ modal('작성자 정보','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p>'+
+  '<p>다른 기기에서 같은 기록을 이어 쓰려면 아래 작성자 키를 안전한 곳에 보관하세요.</p>'+
+  '<label class="fields">작성자 키<input readonly id="authorKey" value="'+esc(authorKey)+'"></label>'+
+  '<div class="actions"><button class="plain" type="button" data-signout>이 브라우저에서 연결 해제</button>'+close+'</div>');
+ $('#authorKey').onfocus=e=>e.target.select();
+}
+function signout(){
+ if(!confirm('작성자 키를 보관하셨나요? 이후에는 같은 키로 다시 연결할 수 있습니다.'))return;
+ try{localStorage.removeItem(keyStore)}catch{}
+ authorKey='';records=[];ready=false;role='staff';view='mine';
+ $('#account').textContent='';$('#notice').textContent='';$('#dialog').close();render();
+}
+
 const button=(text,attr)=>'<button class="primary" type="button" '+attr+'>'+text+'</button>';
 const input=(label,name,type,value)=>'<label>'+label+'<input required name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(type==='text'?'maxlength="120"':'')+'></label>';
 const details=r=>[['직원',(r.team||person.team)+' · '+(r.job||person.job)+' '+(r.name||person.name)],['외근일',r.day],['목적지',r.dest],['활동 내용',r.activity],['이동수단',r.transport],['예상 활동시간',planned(r)],['실제 활동시간',actual(r)||'—'],['변동 사유',r.reason||'—']].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
@@ -158,6 +208,10 @@ $('#new').onclick=()=>request();
 document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;render();$('#month').focus()}});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-register')){authorForm(false);return}
+ if(b.hasAttribute('data-restore')){authorForm(true);return}
+ if(b.hasAttribute('data-author')){authorInfo();return}
+ if(b.hasAttribute('data-signout')){signout();return}
  if(b.hasAttribute('data-refresh')){refresh();return}
  if(b.hasAttribute('data-close'))$('#dialog').close();
  if(b.hasAttribute('data-print'))window.print();
@@ -170,7 +224,7 @@ document.addEventListener('click',e=>{
 $('#dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
 if(online){$('#demoRole').hidden=true;$('#account').hidden=false}
 render();
-if(online)refresh();
+if(online&&authorKey)refresh();
 </script>
 </body>
 </html>

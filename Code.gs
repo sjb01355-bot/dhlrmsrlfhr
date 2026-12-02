@@ -1,6 +1,7 @@
 const ZONE = 'Asia/Seoul';
-const USERS = ['email', 'name', 'team', 'job', 'role', 'active'];
-const LOG = ['id', 'date', 'team', 'employeeEmail', 'state', 'recordJson'];
+const TEAM = '기획지원팀';
+const AUTHORS = ['authorId', 'name', 'job', 'role', 'active', 'keyHash'];
+const LOG = ['id', 'date', 'team', 'authorId', 'state', 'recordJson'];
 const TRANSPORT = ['관차', '자차', '도보', '대중교통', '기타'];
 
 function doGet() {
@@ -14,12 +15,18 @@ function initialize_() {
   const properties = PropertiesService.getScriptProperties();
   const stored = properties.getProperty('FIELDWORK_DB_ID');
   if (stored && stored !== db.getId()) throw new Error('이미 다른 스프레드시트에 연결되어 있습니다.');
-  [['Users', USERS], ['Fieldwork', LOG]].forEach(([name, headers]) => {
+  [['Authors', AUTHORS], ['Fieldwork', LOG]].forEach(([name, headers]) => {
     const sheet = db.getSheetByName(name) || db.insertSheet(name);
     if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
     } else {
+      if (name === 'Fieldwork' && sheet.getRange(1, 4, 1, 1).getDisplayValues()[0][0] === 'employeeEmail') {
+        const legacy = LOG.slice();
+        legacy[3] = 'employeeEmail';
+        checkHeaders_(sheet, legacy);
+        sheet.getRange(1, 4, 1, 1).setValues([['authorId']]);
+      }
       checkHeaders_(sheet, headers);
     }
   });
@@ -27,9 +34,45 @@ function initialize_() {
   properties.setProperty('FIELDWORK_DB_ID', db.getId());
 }
 
-function loadFieldwork() {
+function registerAuthor(input) {
+  if (!input || typeof input !== 'object') deny_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('잠시 후 다시 시도해 주세요.');
+  try {
+    const db = database_();
+    const sheet = sheet_(db, 'Authors', AUTHORS);
+    const digest = keyHash_(input.key);
+    const authors = rows_(sheet, AUTHORS.length);
+    const registered = authors.find(row => row[5] === digest);
+    if (registered) return snapshot_(db, author_(db, input.key));
+    const properties = PropertiesService.getScriptProperties();
+    const code = text_(input.code, 160, true);
+    const teamCode = properties.getProperty('FIELDWORK_TEAM_CODE');
+    const leadCode = properties.getProperty('FIELDWORK_LEAD_CODE');
+    if (!teamCode || teamCode.length < 20 || !leadCode || leadCode.length < 20) {
+      throw new Error("관리자가 20자 이상의 팀 등록 코드와 팀장 등록 코드를 설정해야 합니다.");
+    }
+    if (teamCode && teamCode === leadCode) throw new Error('팀 등록 코드와 팀장 등록 코드를 다르게 설정해 주세요.');
+    const role = leadCode && code === leadCode ? 'lead' : teamCode && code === teamCode ? 'staff' : '';
+    if (!role) throw new Error('등록 코드를 확인해 주세요.');
+    const name = text_(input.name, 40, true);
+    const job = text_(input.job, 50, true);
+    if (authors.some(row => row[1] === name && row[2] === job && row[4].toLowerCase() === 'true')) {
+      throw new Error('같은 이름과 직위가 이미 등록되어 있습니다. 기존 작성자 키를 사용해 주세요.');
+    }
+    const actor = {id: Utilities.getUuid(), name, job, role, team: TEAM};
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, AUTHORS.length)
+      .setValues([[actor.id, "'" + name, "'" + job, role, true, digest]]);
+    SpreadsheetApp.flush();
+    return snapshot_(db, actor);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function loadFieldwork(key) {
   const db = database_();
-  return snapshot_(db, employee_(db));
+  return snapshot_(db, author_(db, key));
 }
 
 function changeFieldwork(input) {
@@ -38,7 +81,7 @@ function changeFieldwork(input) {
   if (!lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     const db = database_();
-    const actor = employee_(db);
+    const actor = author_(db, input.key);
     const sheet = sheet_(db, 'Fieldwork', LOG);
     const id = text_(input.id, 40, true);
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('기록 번호가 올바르지 않습니다.');
@@ -51,11 +94,11 @@ function changeFieldwork(input) {
 
     if (op === 'create') {
       if (existing) {
-        if (existing.record.employeeEmail !== actor.email) deny_();
+        if (existing.record.authorId !== actor.id) deny_();
         return snapshot_(db, actor, all);
       }
       row = {
-        id, employeeEmail: actor.email, name: actor.name, team: actor.team, job: actor.job,
+        id, authorId: actor.id, name: actor.name, team: actor.team, job: actor.job,
         ...plan_(values), state: 'pre', preSelf: now, history: [], version: 0
       };
       action = '사전 확인 요청';
@@ -64,8 +107,8 @@ function changeFieldwork(input) {
       row = existing.record;
       const review = op === 'approve' || op === 'revise';
       if (review) {
-        if (actor.role !== 'lead' || row.team !== actor.team || row.employeeEmail === actor.email) deny_();
-      } else if (row.employeeEmail !== actor.email) {
+        if (actor.role !== 'lead' || row.team !== actor.team || row.authorId === actor.id) deny_();
+      } else if (row.authorId !== actor.id) {
         deny_();
       }
       if (row.version !== input.version) throw new Error('다른 화면에서 기록이 변경됐습니다. 화면을 갱신해 주세요.');
@@ -94,12 +137,12 @@ function changeFieldwork(input) {
     }
 
     row.version++;
-    row.history.push({email: actor.email, name: actor.name, action, at: now});
+    row.history.push({authorId: actor.id, name: actor.name, action, at: now});
     const payload = JSON.stringify(row);
     if (payload.length > 45000) throw new Error('확인 이력의 저장 한도에 도달했습니다.');
     // JSON begins with a literal brace, so submitted content cannot be evaluated as a formula.
     sheet.getRange(existing ? existing.index : sheet.getLastRow() + 1, 1, 1, LOG.length)
-      .setValues([[row.id, "'" + row.day, "'" + row.team, "'" + row.employeeEmail, row.state, payload]]);
+      .setValues([[row.id, "'" + row.day, "'" + row.team, "'" + (row.authorId || row.employeeEmail), row.state, payload]]);
     SpreadsheetApp.flush();
     if (!existing) all.push({record: row});
     return snapshot_(db, actor, all);
@@ -133,15 +176,18 @@ function rows_(sheet, width) {
   return size > 0 ? sheet.getRange(2, 1, size, width).getDisplayValues() : [];
 }
 
-function employee_(db) {
-  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  if (!email) throw new Error('기관 계정 이메일을 확인할 수 없습니다. 로그인과 배포 접근 설정을 확인해 주세요.');
-  const matches = rows_(sheet_(db, 'Users', USERS), USERS.length)
-    .filter(row => row[0].trim().toLowerCase() === email);
-  if (matches.length !== 1) deny_();
-  const [, name, team, job, role, active] = matches[0].map(cell => cell.trim());
-  if (!name || !team || !job || !['staff', 'lead'].includes(role) || active.toLowerCase() !== 'true') deny_();
-  return {email, name, team, job, role};
+function keyHash_(key) {
+  if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) deny_();
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
+}
+
+function author_(db, key) {
+  const digest = keyHash_(key);
+  const row = rows_(sheet_(db, 'Authors', AUTHORS), AUTHORS.length).find(author => author[5] === digest);
+  if (!row) deny_();
+  const [id, name, job, role, active] = row;
+  if (!id || !name || !job || !['staff', 'lead'].includes(role) || active.toLowerCase() !== 'true') deny_();
+  return {id, name, job, role, team: TEAM};
 }
 
 function entries_(sheet) {
@@ -159,9 +205,9 @@ function snapshot_(db, actor, entries) {
     person: actor,
     today: Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd'),
     records: items.map(item => item.record)
-      .filter(row => row.employeeEmail === actor.email || (actor.role === 'lead' && row.team === actor.team))
-      .map(row => ({
-        ...row, own: row.employeeEmail === actor.email, teamScope: row.team === actor.team,
+      .filter(row => row.authorId === actor.id || (actor.role === 'lead' && row.team === actor.team))
+      .map(({employeeEmail, ...row}) => ({
+        ...row, own: row.authorId === actor.id, teamScope: row.team === actor.team,
         history: row.history.map(event => [event.name, event.action, event.at].join(' · '))
       }))
   };
