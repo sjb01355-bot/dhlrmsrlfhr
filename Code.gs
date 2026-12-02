@@ -9,7 +9,7 @@ function doGet() {
 }
 
 // Run in the Apps Script editor of the designated spreadsheet.
-function initialize_() {
+function initializeFieldwork() {
   const db = SpreadsheetApp.getActiveSpreadsheet();
   if (!db) throw new Error('외근기록부 스프레드시트의 확장 프로그램에서 실행해 주세요.');
   const properties = PropertiesService.getScriptProperties();
