@@ -31,9 +31,9 @@ const store='yangju-fieldwork-demo-v1';
 const online=Boolean(window.google && google.script && google.script.run);
 let records=online?[]:[initial],role='staff',view='mine',month=date.slice(0,7);
 let ready=!online, busy=false;
-const keyStore='yangju-fieldwork-author-v1';
-let authorKey='', pendingKey='';
-if(online)try{authorKey=localStorage.getItem(keyStore)||''}catch{}
+const authorStore='yangju-fieldwork-selected-author-v1';
+let authorId='', leadPassword='', authors=[];
+if(online)try{authorId=localStorage.getItem(authorStore)||''}catch{}
 if(!online)try{const saved=JSON.parse(localStorage.getItem(store));if(Array.isArray(saved))records=saved}catch{}
 function rpc(method,...args){
  return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));
@@ -51,8 +51,8 @@ function showError(error){
 async function refresh(){
  if(busy)return;
  busy=true;
- try{receive(await rpc('loadFieldwork',authorKey));$('#notice').textContent=''}
- catch(error){ready=false;records=[];role='staff';view='mine';$('#account').textContent='';render();showError(error)}
+ try{receive(await rpc('loadFieldwork',authorId,leadPassword));$('#notice').textContent=''}
+ catch(error){clearAuthor();showError(error)}
  finally{busy=false}
 }
 async function submit(operation,r,values,message,id){
@@ -61,7 +61,7 @@ async function submit(operation,r,values,message,id){
  const controls=Array.from(document.querySelectorAll('#body button'));
  controls.forEach(b=>b.disabled=true);
  try{
-  const result=await rpc('changeFieldwork',{key:authorKey,operation,id:r?.id||id,version:r?.version||0,values});
+  const result=await rpc('changeFieldwork',{authorId,leadPassword,operation,id:r?.id||id,version:r?.version||0,values});
   $('#dialog').close();receive(result);$('#notice').textContent=message;
  }catch(error){showError(error)}
  finally{busy=false;controls.forEach(b=>b.disabled=false)}
@@ -85,12 +85,16 @@ function render(){
  $('#title').textContent=tabs[view][0];$('#subtitle').textContent=tabs[view][1];$('#new').hidden=!ready||view!=='mine';
  if(!ready){
   $('#nav').innerHTML='';
-  $('#title').textContent='작성자 등록';
-  $('#subtitle').textContent='기획지원팀 외근기록을 쓰려면 이름과 직위를 한 번 등록하세요.';
-  $('#content').innerHTML='<section class="surface"><div class="toolbar"><button class="primary" data-register>작성자 등록</button><button class="plain" data-restore>기존 작성자 키로 연결</button></div></section>';
+  $('#title').textContent='작성자 선택';
+  $('#subtitle').textContent='기획지원팀 외근기록을 작성할 이름을 선택하세요.';
+  $('#content').innerHTML='<section class="surface"><form id="selectAuthor" class="toolbar"><label>작성자 <select name="authorId" required><option value="">이름 선택</option>'+authorOptions(authors)+'</select></label><button class="primary">시작</button><button class="plain" type="button" data-register>새 작성자 등록</button><button class="plain" type="button" data-lead>팀장 모드</button><button class="plain" type="button" data-reload-authors>목록 새로고침</button></form></section>';
+  $('#selectAuthor').onsubmit=event=>{
+   event.preventDefault();
+   connect(event.currentTarget.elements.authorId.value,'');
+  };
   return;
  }
- if(online)$('#nav').insertAdjacentHTML('beforeend','<button class="tab" data-refresh>새로고침</button><button class="tab" data-author>작성자 정보</button>');
+ if(online)$('#nav').insertAdjacentHTML('beforeend','<button class="tab" data-refresh>새로고침</button><button class="tab" data-switch>작성자 전환</button>');
  const sorted=records.filter(r=>view!=='mine'||owns(r)).slice().reverse();
  if(view==='report'){$('#content').innerHTML=report();return}
  const queue=sorted.filter(r=>['pre','post'].includes(r.state)&&(!online||(r.teamScope&&!r.own)));
@@ -102,45 +106,62 @@ function modal(title,html){
  if(!$('#dialog').open)$('#dialog').showModal();
 }
 const close='<button class="plain" type="button" data-close>닫기</button>';
-function authorForm(restore){
- modal(restore?'기존 작성자 연결':'작성자 등록',
-  '<form id="form"><div class="fields">'+(restore?
-    '<label class="full">작성자 키<input name="key" required minlength="64" maxlength="64" autocomplete="off"></label>':
-    input('이름','name','text','')+input('직위','job','text','')+
-    '<label class="full">등록 코드<input name="code" required type="password" maxlength="160" autocomplete="off"></label>')+
-   '</div><p class="warning" role="alert"></p><div class="actions">'+close+
-   '<button class="primary">'+(restore?'연결':'등록')+'</button></div></form>');
+function authorOptions(items){
+ return items.map(author=>'<option value="'+esc(author.id)+'">'+esc(author.name+' · '+author.job)+'</option>').join('');
+}
+async function loadAuthors(){
+ try{authors=await rpc('listAuthors');if(!ready)render()}
+ catch(error){showError(error)}
+}
+function rememberAuthor(password){
+ try{
+  if(password)localStorage.removeItem(authorStore);
+  else localStorage.setItem(authorStore,authorId);
+ }catch{}
+}
+async function connect(id,password){
+ if(busy)return;
+ busy=true;
+ try{
+  const result=await rpc('loadFieldwork',id,password);
+  authorId=id;leadPassword=password;view='mine';
+  rememberAuthor(password);
+  $('#dialog').close();receive(result);$('#notice').textContent='';
+ }catch(error){showError(error)}
+ finally{busy=false}
+}
+function authorForm(){
+ modal('새 작성자 등록','<form id="form"><div class="fields">'+
+  input('이름','name','text','')+input('직위','job','text','')+
+  '</div><p class="warning" role="alert"></p><div class="actions">'+close+
+  '<button class="primary">등록</button></div></form>');
  bind(async values=>{
   if(busy)return;
-  const key=restore?values.key.toLowerCase():(pendingKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join(''));
   busy=true;
-  const buttons=Array.from(document.querySelectorAll('#body button'));
-  buttons.forEach(b=>b.disabled=true);
   try{
-   const result=restore?await rpc('loadFieldwork',key):await rpc('registerAuthor',{...values,key});
-   authorKey=key;pendingKey='';
-   let saved=true;
-   try{localStorage.setItem(keyStore,key)}catch{saved=false}
+   const result=await rpc('registerAuthor',values);
+   authorId=result.person.id;leadPassword='';view='mine';
+   rememberAuthor('');
    $('#dialog').close();receive(result);
-   $('#notice').textContent=(restore?'작성자를 연결했습니다.':'작성자를 등록했습니다.')+
-    (saved?'':' 브라우저에 자동 저장할 수 없어 작성자 키를 따로 보관해 주세요.');
-   if(!saved)authorInfo();
+   $('#notice').textContent='작성자를 등록했습니다.';
   }catch(error){showError(error)}
-  finally{busy=false;buttons.forEach(b=>b.disabled=false)}
+  finally{busy=false}
  });
 }
-function authorInfo(){
- modal('작성자 정보','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p>'+
-  '<p>다른 기기에서 같은 기록을 이어 쓰려면 아래 작성자 키를 안전한 곳에 보관하세요.</p>'+
-  '<label class="fields">작성자 키<input readonly id="authorKey" value="'+esc(authorKey)+'"></label>'+
-  '<div class="actions"><button class="plain" type="button" data-signout>이 브라우저에서 연결 해제</button>'+close+'</div>');
- $('#authorKey').onfocus=e=>e.target.select();
+function leadForm(){
+ const leads=authors.filter(author=>author.canLead);
+ modal('팀장 모드',leads.length?
+  '<form id="form"><div class="fields"><label>팀장<select name="id" required><option value="">이름 선택</option>'+authorOptions(leads)+'</select></label>'+
+  '<label>팀장 비밀번호<input name="password" type="password" required autocomplete="current-password"></label>'+
+  '</div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">팀장 모드 시작</button></div></form>':
+  '<p>팀장으로 지정된 작성자가 없습니다. 운영 담당자에게 문의해 주세요.</p><div class="actions">'+close+'</div>');
+ if(leads.length)bind(values=>{connect(values.id,values.password)});
 }
-function signout(){
- if(!confirm('작성자 키를 보관하셨나요? 이후에는 같은 키로 다시 연결할 수 있습니다.'))return;
- try{localStorage.removeItem(keyStore)}catch{}
- authorKey='';records=[];ready=false;role='staff';view='mine';
+function clearAuthor(){
+ authorId='';leadPassword='';records=[];ready=false;role='staff';view='mine';
+ try{localStorage.removeItem(authorStore)}catch{}
  $('#account').textContent='';$('#notice').textContent='';$('#dialog').close();render();
+ loadAuthors();
 }
 
 const button=(text,attr)=>'<button class="primary" type="button" '+attr+'>'+text+'</button>';
@@ -208,10 +229,11 @@ $('#new').onclick=()=>request();
 document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;render();$('#month').focus()}});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
- if(b.hasAttribute('data-register')){authorForm(false);return}
- if(b.hasAttribute('data-restore')){authorForm(true);return}
- if(b.hasAttribute('data-author')){authorInfo();return}
- if(b.hasAttribute('data-signout')){signout();return}
+ if(busy)return;
+ if(b.hasAttribute('data-register')){authorForm();return}
+ if(b.hasAttribute('data-lead')){leadForm();return}
+ if(b.hasAttribute('data-switch')){clearAuthor();return}
+ if(b.hasAttribute('data-reload-authors')){loadAuthors();return}
  if(b.hasAttribute('data-refresh')){refresh();return}
  if(b.hasAttribute('data-close'))$('#dialog').close();
  if(b.hasAttribute('data-print'))window.print();
@@ -224,7 +246,7 @@ document.addEventListener('click',e=>{
 $('#dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
 if(online){$('#demoRole').hidden=true;$('#account').hidden=false}
 render();
-if(online&&authorKey)refresh();
+if(online){if(authorId)refresh();else loadAuthors()}
 </script>
 </body>
 </html>

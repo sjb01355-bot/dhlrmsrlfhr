@@ -41,28 +41,15 @@ function registerAuthor(input) {
   try {
     const db = database_();
     const sheet = sheet_(db, 'Authors', AUTHORS);
-    const digest = keyHash_(input.key);
     const authors = rows_(sheet, AUTHORS.length);
-    const registered = authors.find(row => row[5] === digest);
-    if (registered) return snapshot_(db, author_(db, input.key));
-    const properties = PropertiesService.getScriptProperties();
-    const code = text_(input.code, 160, true);
-    const teamCode = properties.getProperty('FIELDWORK_TEAM_CODE');
-    const leadCode = properties.getProperty('FIELDWORK_LEAD_CODE');
-    if (!teamCode || teamCode.length < 20 || !leadCode || leadCode.length < 20) {
-      throw new Error("관리자가 20자 이상의 팀 등록 코드와 팀장 등록 코드를 설정해야 합니다.");
-    }
-    if (teamCode && teamCode === leadCode) throw new Error('팀 등록 코드와 팀장 등록 코드를 다르게 설정해 주세요.');
-    const role = leadCode && code === leadCode ? 'lead' : teamCode && code === teamCode ? 'staff' : '';
-    if (!role) throw new Error('등록 코드를 확인해 주세요.');
     const name = text_(input.name, 40, true);
     const job = text_(input.job, 50, true);
     if (authors.some(row => row[1] === name && row[2] === job && row[4].toLowerCase() === 'true')) {
-      throw new Error('같은 이름과 직위가 이미 등록되어 있습니다. 기존 작성자 키를 사용해 주세요.');
+      throw new Error('같은 이름과 직위가 이미 등록되어 있습니다. 목록에서 이름을 선택해 주세요.');
     }
-    const actor = {id: Utilities.getUuid(), name, job, role, team: TEAM};
+    const actor = {id: Utilities.getUuid(), name, job, role: 'staff', team: TEAM};
     sheet.getRange(sheet.getLastRow() + 1, 1, 1, AUTHORS.length)
-      .setValues([[actor.id, "'" + name, "'" + job, role, true, digest]]);
+      .setValues([[actor.id, "'" + name, "'" + job, actor.role, true, '']]);
     SpreadsheetApp.flush();
     return snapshot_(db, actor);
   } finally {
@@ -70,9 +57,14 @@ function registerAuthor(input) {
   }
 }
 
-function loadFieldwork(key) {
+function listAuthors() {
+  return activeAuthors_(database_()).map(([id, name, job, role]) => ({id, name, job, canLead: role === 'lead'}))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
+function loadFieldwork(authorId, leadPassword) {
   const db = database_();
-  return snapshot_(db, author_(db, key));
+  return snapshot_(db, author_(db, authorId, leadPassword));
 }
 
 function changeFieldwork(input) {
@@ -81,7 +73,7 @@ function changeFieldwork(input) {
   if (!lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     const db = database_();
-    const actor = author_(db, input.key);
+    const actor = author_(db, input.authorId, input.leadPassword);
     const sheet = sheet_(db, 'Fieldwork', LOG);
     const id = text_(input.id, 40, true);
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('기록 번호가 올바르지 않습니다.');
@@ -176,17 +168,23 @@ function rows_(sheet, width) {
   return size > 0 ? sheet.getRange(2, 1, size, width).getDisplayValues() : [];
 }
 
-function keyHash_(key) {
-  if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) deny_();
-  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
+function activeAuthors_(db) {
+  return rows_(sheet_(db, 'Authors', AUTHORS), AUTHORS.length).filter(([id, name, job, role, active]) =>
+    id && name && job && ['staff', 'lead'].includes(role) && active.toLowerCase() === 'true');
 }
 
-function author_(db, key) {
-  const digest = keyHash_(key);
-  const row = rows_(sheet_(db, 'Authors', AUTHORS), AUTHORS.length).find(author => author[5] === digest);
-  if (!row) deny_();
-  const [id, name, job, role, active] = row;
-  if (!id || !name || !job || !['staff', 'lead'].includes(role) || active.toLowerCase() !== 'true') deny_();
+function author_(db, authorId, leadPassword) {
+  const row = activeAuthors_(db).find(author => author[0] === authorId);
+  if (!row) throw new Error('사용할 수 없는 작성자입니다. 다시 선택해 주세요.');
+  const [id, name, job, registeredRole] = row;
+  let role = 'staff';
+  if (leadPassword) {
+    const expected = PropertiesService.getScriptProperties().getProperty('FIELDWORK_LEAD_CODE');
+    if (registeredRole !== 'lead' || !expected || expected.length < 20 || leadPassword !== expected) {
+      throw new Error('팀장 비밀번호를 확인해 주세요.');
+    }
+    role = 'lead';
+  }
   return {id, name, job, role, team: TEAM};
 }
 
