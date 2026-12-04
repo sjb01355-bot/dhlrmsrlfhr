@@ -101,7 +101,11 @@ function changeFieldwork(input) {
       row = existing.record;
       if (row.authorId !== actor.id) deny_();
       if (row.version !== input.version) throw new Error('다른 화면에서 기록이 변경됐습니다. 화면을 갱신해 주세요.');
-      if (op === 'return' && displayState_(row.state) === 'ready') {
+      if (row.state === 'deleted') throw new Error('이미 삭제한 외근 기록입니다.');
+      if (op === 'delete') {
+        row.state = 'deleted';
+        action = '외근 기록 삭제';
+      } else if (op === 'return' && displayState_(row.state) === 'ready') {
         const [actualStart, actualEnd] = interval_(values.actualStart, values.actualEnd);
         const reason = text_(values.reason, 500, actualStart !== row.start || actualEnd !== row.end);
         Object.assign(row, {actualStart, actualEnd, reason, state: 'done', postSelf: now});
@@ -182,7 +186,7 @@ function snapshot_(db, actor, entries) {
     person: actor,
     today: Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd'),
     records: items.map(item => item.record)
-      .filter(row => row.authorId === actor.id)
+      .filter(row => row.authorId === actor.id && row.state !== 'deleted')
       .map(({employeeEmail, ...row}) => ({
         ...row, state: displayState_(row.state),
         history: row.history.map(event => [event.name, event.action, event.at].join(' · '))
