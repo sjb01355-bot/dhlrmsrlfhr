@@ -69,6 +69,23 @@ function loadFieldwork(authorId) {
   return snapshot_(db, author_(db, authorId));
 }
 
+function loadMonthlyFieldwork(authorId, month) {
+  const db = database_();
+  const actor = author_(db, authorId);
+  if (typeof month !== 'string' || !/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) {
+    throw new Error('조회할 월을 확인해 주세요.');
+  }
+  const fields = ['id', 'day', 'team', 'job', 'name', 'dest', 'activity', 'transport', 'start', 'end',
+    'actualStart', 'actualEnd', 'reason', 'preSelf', 'preLead', 'preLeadName', 'postSelf', 'postLead', 'postLeadName'];
+  return entries_(sheet_(db, 'Fieldwork', LOG)).map(item => item.record)
+    .filter(row => row.team === actor.team && row.day.slice(0, 7) === month && displayState_(row.state) === 'done')
+    .map(row => {
+      const record = {state: 'done'};
+      fields.forEach(field => {record[field] = row[field] || '';});
+      return record;
+    });
+}
+
 function changeFieldwork(input) {
   if (!input || typeof input !== 'object') throw new Error('요청 형식이 올바르지 않습니다.');
   const lock = LockService.getScriptLock();

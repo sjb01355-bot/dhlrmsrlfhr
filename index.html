@@ -56,13 +56,14 @@ const stamp=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',dateStyle
 let person={name:'김하늘',team:'기획지원팀',job:'사회복지사'}, manager='이다온';
 const transports=['스파크','레이','아반떼','카니발','스타렉스','자차'];
 const stages={ready:'복귀 기록 필요',done:'완료'};
-const tabs={mine:['내 외근기록','외근을 등록하고 복귀 후 실제 활동시간을 기록하세요.'],report:['월별 기록부','완료된 내 외근을 기존 양식으로 인쇄합니다.']};
+const tabs={mine:['내 외근기록','외근을 등록하고 복귀 후 실제 활동시간을 기록하세요.'],report:['월별 기록부','기획지원팀 전체의 완료된 외근을 월별로 확인합니다.']};
 const initial={id:'sample',day:date,dest:'양주시청',activity:'사업 관련 자료 제출',transport:'스파크',start:'09:00',end:'10:00',actualStart:'',actualEnd:'',reason:'',state:'ready',preSelf:date+' 08:30',history:['김하늘 · 외근 등록 · '+date+' 08:30']};
 const store='yangju-fieldwork-demo-v1';
 const online=Boolean(window.google && google.script && google.script.run);
 let records=online?[]:[initial],view='mine',month=date.slice(0,7);
 let ready=!online, busy=false;
 const authorStore='yangju-fieldwork-selected-author-v1';
+let reportRows=[], reportStatus='', reportRequest=0;
 let authorId='', authors=[];
 if(online)try{authorId=localStorage.getItem(authorStore)||''}catch{}
 if(!online)try{const saved=JSON.parse(localStorage.getItem(store));if(Array.isArray(saved))records=saved.map(r=>({...r,state:['done','post'].includes(r.state)?'done':'ready'}))}catch{}
@@ -94,6 +95,7 @@ async function submit(operation,r,values,message,id){
  try{
   const result=await rpc('changeFieldwork',{authorId,operation,id:r?.id||id,version:r?.version||0,values});
   $('#dialog').close();receive(result);$('#notice').textContent=message;
+  if(view==='report')loadReport();
  }catch(error){showError(error)}
  finally{busy=false;controls.forEach(b=>b.disabled=false)}
 }
@@ -105,7 +107,7 @@ const span=(start,end)=>start&&end?start+' ~ '+end:'';
 const planned=r=>span(r.start,r.end),actual=r=>span(r.actualStart,r.actualEnd);
 const list=items=>items.length?items.map(r=>'<article class="item"><div><span class="pill '+(r.state==='done'?'done':'')+'">'+stages[r.state]+'</span><h2>'+esc(r.dest)+' · '+esc(r.activity)+'</h2><p>'+esc(r.day+' · '+planned(r)+' · '+r.transport)+(actual(r)?' · 실제 '+esc(actual(r)):'')+'</p></div><button class="plain" data-id="'+esc(r.id)+'">'+(view==='mine'&&r.state==='ready'?'복귀 기록':'상세 보기')+'</button></article>').join(''):'<p class="empty">표시할 외근 기록이 없습니다.</p>';
 function monthlyRecords(){
- return records.filter(r=>r.state==='done'&&r.day.slice(0,7)===month)
+ return (online?reportRows:records).filter(r=>r.state==='done'&&r.day.slice(0,7)===month)
   .sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
 }
 function downloadExcel(){
@@ -191,15 +193,34 @@ function zipWorkbook(files){
   type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
  });
 }
+async function loadReport(){
+ if(!online){render();return}
+ const request=++reportRequest;
+ reportRows=[];
+ reportStatus='월별 기록을 불러오는 중입니다.';
+ render();
+ try{
+  const rows=await rpc('loadMonthlyFieldwork',authorId,month);
+  if(request!==reportRequest)return;
+  reportRows=rows;
+  reportStatus='';
+ }catch(error){
+  if(request!==reportRequest)return;
+  reportStatus=error?.message||'월별 기록을 불러오지 못했습니다.';
+ }
+ if(view==='report')render();
+}
 function report(){
  const items=monthlyRecords();
+ const monthPicker='<label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label>';
+ if(reportStatus)return '<div class="toolbar">'+monthPicker+'</div><p role="status">'+esc(reportStatus)+'</p>';
  const label=(who,when)=>when?esc(who)+'<br>'+esc(when):'';
  const cards=items.map(r=>'<article class="item"><div><h2>'+esc(r.dest+' · '+r.activity)+'</h2>'+
   '<p>'+esc(r.day+' · '+(r.name||person.name)+' · '+r.transport)+'</p>'+
   '<p>예정 '+esc(planned(r))+' · 실제 '+esc(actual(r))+'</p></div>'+
   '<button class="plain" data-id="'+esc(r.id)+'">상세 보기</button></article>').join('');
  const row=(r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.job||person.job)+'</td><td>'+esc(r.name||person.name)+'</td><td>'+esc(r.day.slice(5).replace('-','. '))+'</td><td class="wrap">'+esc(r.dest+' / '+r.activity)+'</td><td>'+esc(r.transport)+'</td><td>'+esc(planned(r))+'</td><td>'+label(r.name||person.name,r.preSelf)+'</td><td>'+label(r.preLeadName||manager,r.preLead)+'</td><td>'+esc(actual(r))+'</td><td class="wrap">'+esc(r.reason)+'</td><td>'+label(r.name||person.name,r.postSelf)+'</td><td>'+label(r.postLeadName||manager,r.postLead)+'</td></tr>';
- return '<div class="toolbar"><label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label><button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><button class="plain" data-excel '+(!items.length?'disabled':'')+'>엑셀 다운로드</button><span>완료 '+items.length+'건</span></div><section class="surface report-mobile" aria-label="월별 외근 목록">'+
+ return '<div class="toolbar">'+monthPicker+'<button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><button class="plain" data-excel '+(!items.length?'disabled':'')+'>엑셀 다운로드</button><span>완료 '+items.length+'건</span></div><section class="surface report-mobile" aria-label="월별 외근 목록">'+
   (cards||'<p class="empty">이 달에 완료된 기록이 없습니다.</p>')+
   '</section><section class="surface sheet report-table" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td class="delegated-approval">전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 스파크, 레이, 아반떼, 카니발, 스타렉스, 자차</small></div></section>';
 }
@@ -271,6 +292,7 @@ function authorForm(){
 }
 function clearAuthor(){
  authorId='';records=[];ready=false;view='mine';
+ reportRequest++;reportRows=[];reportStatus='';
  try{localStorage.removeItem(authorStore)}catch{}
  $('#account').textContent='';$('#notice').textContent='';$('#dialog').close();render();
  loadAuthors();
@@ -314,9 +336,10 @@ function returnForm(r){
  });
 }
 function openRecord(r){
- const history=r.history.map(h=>'<li>'+esc(h)+'</li>').join('');
+ const history=r.history?'<h3>기록 이력</h3><ul class="audit">'+r.history.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul>':'';
+ const canDelete=records.some(item=>item.id===r.id);
  modal('외근 상세','<span class="pill">'+stages[r.state]+'</span><dl class="facts">'+details(r)+
-  '</dl><h3>기록 이력</h3><ul class="audit">'+history+'</ul><div class="actions">'+deleteButton(r)+close+'</div>');
+  '</dl>'+history+'<div class="actions">'+(canDelete?deleteButton(r):'')+close+'</div>');
 }
 function confirmDelete(r){
  modal('외근 기록 삭제','<p>'+esc(r.day+' · '+r.dest)+'</p>'+
@@ -332,14 +355,14 @@ function confirmDelete(r){
  };
 }
 $('#new').onclick=()=>request();
-document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;render();$('#month').focus()}});
+document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;loadReport()}});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(busy)return;
  if(b.hasAttribute('data-register')){authorForm();return}
  if(b.hasAttribute('data-switch')){clearAuthor();return}
  if(b.hasAttribute('data-reload-authors')){loadAuthors();return}
- if(b.hasAttribute('data-refresh')){refresh();return}
+ if(b.hasAttribute('data-refresh')){if(view==='report')loadReport();else refresh();return}
  if(b.hasAttribute('data-close'))$('#dialog').close();
  if(b.hasAttribute('data-print'))window.print();
  if(b.hasAttribute('data-excel'))downloadExcel();
@@ -348,9 +371,10 @@ document.addEventListener('click',e=>{
   if(record)confirmDelete(record);
   return;
  }
- if(b.dataset.view){view=b.dataset.view;$('#notice').textContent='';render()}
+ if(b.dataset.view){view=b.dataset.view;$('#notice').textContent='';if(view==='report')loadReport();else render()}
  if(b.dataset.id){
-  const r=records.find(x=>x.id===b.dataset.id);
+  const r=records.find(x=>x.id===b.dataset.id)||reportRows.find(x=>x.id===b.dataset.id);
+  if(!r)return;
   if(view==='mine'&&r.state==='ready')returnForm(r);else openRecord(r);
  }
 });
