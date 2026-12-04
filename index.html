@@ -42,9 +42,9 @@
 </style>
 </head>
 <body>
-<header><div class="brand"><small>양주시장애인종합복지관</small><strong>외근기록부</strong></div><span id="account" hidden></span><label class="role" id="demoRole">체험 역할<select id="role"><option value="staff">직원 · 김하늘</option><option value="lead">팀장 · 이다온</option></select></label></header>
+<header><div class="brand"><small>양주시장애인종합복지관</small><strong>외근기록부</strong></div><span id="account" hidden></span></header>
 <div class="nav"><nav aria-label="주 메뉴" id="nav"></nav></div>
-<main><div class="hero"><div><h1 id="title"></h1><p id="subtitle"></p></div><button class="primary" id="new">＋ 외근 신청</button></div><p id="notice" class="notice" role="status"></p><div id="content"></div></main>
+<main><div class="hero"><div><h1 id="title"></h1><p id="subtitle"></p></div><button class="primary" id="new">＋ 외근 등록</button></div><p id="notice" class="notice" role="status"></p><div id="content"></div></main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><h2 id="dialogTitle"></h2><div id="body"></div></dialog>
 <script>
 'use strict';
@@ -53,24 +53,24 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 const stamp=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(new Date());
 let person={name:'김하늘',team:'기획지원팀',job:'사회복지사'}, manager='이다온';
-const stages={pre:'사전 확인 대기',ready:'사전 확인 완료',post:'복귀 확인 대기',done:'완료',back:'보완 요청',postBack:'복귀 보완 요청'};
 const transports=['스파크','레이','아반떼','카니발','스타렉스','자차'];
-const tabs={mine:['내 외근기록','신청부터 복귀 확인까지 한눈에 확인하세요.'],queue:['팀장 확인함','사전 확인과 복귀 확인이 필요한 외근입니다.'],report:['월별 기록부','팀의 완료된 외근을 기존 양식으로 인쇄합니다.']};
-const initial={id:'sample',day:date,dest:'양주시청',activity:'사업 관련 자료 제출',transport:'스파크',start:'09:00',end:'10:00',actualStart:'',actualEnd:'',reason:'',state:'pre',preSelf:date+' 08:30',history:['김하늘 · 사전 확인 요청 · '+date+' 08:30']};
+const stages={ready:'복귀 기록 필요',done:'완료'};
+const tabs={mine:['내 외근기록','외근을 등록하고 복귀 후 실제 활동시간을 기록하세요.'],report:['월별 기록부','완료된 내 외근을 기존 양식으로 인쇄합니다.']};
+const initial={id:'sample',day:date,dest:'양주시청',activity:'사업 관련 자료 제출',transport:'스파크',start:'09:00',end:'10:00',actualStart:'',actualEnd:'',reason:'',state:'ready',preSelf:date+' 08:30',history:['김하늘 · 외근 등록 · '+date+' 08:30']};
 const store='yangju-fieldwork-demo-v1';
 const online=Boolean(window.google && google.script && google.script.run);
-let records=online?[]:[initial],role='staff',view='mine',month=date.slice(0,7);
+let records=online?[]:[initial],view='mine',month=date.slice(0,7);
 let ready=!online, busy=false;
 const authorStore='yangju-fieldwork-selected-author-v1';
-let authorId='', leadPassword='', authors=[];
+let authorId='', authors=[];
 if(online)try{authorId=localStorage.getItem(authorStore)||''}catch{}
-if(!online)try{const saved=JSON.parse(localStorage.getItem(store));if(Array.isArray(saved))records=saved}catch{}
+if(!online)try{const saved=JSON.parse(localStorage.getItem(store));if(Array.isArray(saved))records=saved.map(r=>({...r,state:['done','post'].includes(r.state)?'done':'ready'}))}catch{}
 function rpc(method,...args){
  return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[method](...args));
 }
 function receive(result){
  if(!ready)month=result.today.slice(0,7);
- date=result.today;records=result.records;person=result.person;role=person.role;ready=true;
+ date=result.today;records=result.records;person=result.person;ready=true;
  $('#account').textContent=person.team+' · '+person.name;
  render();
 }
@@ -81,7 +81,7 @@ function showError(error){
 async function refresh(){
  if(busy)return;
  busy=true;
- try{receive(await rpc('loadFieldwork',authorId,leadPassword));$('#notice').textContent=''}
+ try{receive(await rpc('loadFieldwork',authorId));$('#notice').textContent=''}
  catch(error){clearAuthor();showError(error)}
  finally{busy=false}
 }
@@ -91,21 +91,20 @@ async function submit(operation,r,values,message,id){
  const controls=Array.from(document.querySelectorAll('#body button'));
  controls.forEach(b=>b.disabled=true);
  try{
-  const result=await rpc('changeFieldwork',{authorId,leadPassword,operation,id:r?.id||id,version:r?.version||0,values});
+  const result=await rpc('changeFieldwork',{authorId,operation,id:r?.id||id,version:r?.version||0,values});
   $('#dialog').close();receive(result);$('#notice').textContent=message;
  }catch(error){showError(error)}
  finally{busy=false;controls.forEach(b=>b.disabled=false)}
 }
-const owns=r=>!online||r.own;
 function save(message){
  try{localStorage.setItem(store,JSON.stringify(records))}catch{message+=' 현재 탭에 임시 저장했습니다.'}
  $('#dialog').close();render();$('#notice').textContent=message;
 }
 const span=(start,end)=>start&&end?start+' ~ '+end:'';
 const planned=r=>span(r.start,r.end),actual=r=>span(r.actualStart,r.actualEnd);
-const list=items=>items.length?items.map(r=>'<article class="item"><div><span class="pill '+(r.state==='done'?'done':r.state.endsWith('Back')||r.state==='back'?'back':'')+'">'+stages[r.state]+'</span><h2>'+esc(r.dest)+' · '+esc(r.activity)+'</h2><p>'+esc(r.day+' · '+planned(r)+' · '+r.transport)+(actual(r)?' · 실제 '+esc(actual(r)):'')+'</p></div><button class="plain" data-id="'+esc(r.id)+'">'+(view==='mine'&&owns(r)&&['ready','postBack'].includes(r.state)?'복귀 기록':'상세 보기')+'</button></article>').join(''):'<p class="empty">표시할 외근 기록이 없습니다.</p>';
+const list=items=>items.length?items.map(r=>'<article class="item"><div><span class="pill '+(r.state==='done'?'done':'')+'">'+stages[r.state]+'</span><h2>'+esc(r.dest)+' · '+esc(r.activity)+'</h2><p>'+esc(r.day+' · '+planned(r)+' · '+r.transport)+(actual(r)?' · 실제 '+esc(actual(r)):'')+'</p></div><button class="plain" data-id="'+esc(r.id)+'">'+(view==='mine'&&r.state==='ready'?'복귀 기록':'상세 보기')+'</button></article>').join(''):'<p class="empty">표시할 외근 기록이 없습니다.</p>';
 function report(){
- const items=records.filter(r=>r.state==='done'&&(!online||r.teamScope)&&r.day.slice(0,7)===month).sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
+ const items=records.filter(r=>r.state==='done'&&r.day.slice(0,7)===month).sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
  const label=(who,when)=>when?esc(who)+'<br>'+esc(when):'';
  const cards=items.map(r=>'<article class="item"><div><h2>'+esc(r.dest+' · '+r.activity)+'</h2>'+
   '<p>'+esc(r.day+' · '+(r.name||person.name)+' · '+r.transport)+'</p>'+
@@ -113,29 +112,29 @@ function report(){
   '<button class="plain" data-id="'+esc(r.id)+'">상세 보기</button></article>').join('');
  const row=(r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.job||person.job)+'</td><td>'+esc(r.name||person.name)+'</td><td>'+esc(r.day.slice(5).replace('-','. '))+'</td><td class="wrap">'+esc(r.dest+' / '+r.activity)+'</td><td>'+esc(r.transport)+'</td><td>'+esc(planned(r))+'</td><td>'+label(r.name||person.name,r.preSelf)+'</td><td>'+label(r.preLeadName||manager,r.preLead)+'</td><td>'+esc(actual(r))+'</td><td class="wrap">'+esc(r.reason)+'</td><td>'+label(r.name||person.name,r.postSelf)+'</td><td>'+label(r.postLeadName||manager,r.postLead)+'</td></tr>';
  return '<div class="toolbar"><label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label><button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><span>완료 '+items.length+'건</span></div><section class="surface report-mobile" aria-label="월별 외근 목록">'+
-  (cards||'<p class="empty">이 달에 복귀 확인이 완료된 기록이 없습니다.</p>')+
-  '</section><section class="surface sheet report-table" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td>전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 복귀 확인이 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 스파크, 레이, 아반떼, 카니발, 스타렉스, 자차</small></div></section>';
+  (cards||'<p class="empty">이 달에 완료된 기록이 없습니다.</p>')+
+  '</section><section class="surface sheet report-table" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td>전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 스파크, 레이, 아반떼, 카니발, 스타렉스, 자차</small></div></section>';
 }
 function render(){
- $('#nav').innerHTML=(role==='staff'?['mine']:online?['mine','queue','report']:['queue','report']).map(t=>'<button class="tab" data-view="'+t+'" '+(t===view?'aria-current="page"':'')+'>'+tabs[t][0]+'</button>').join('');
+ $('#nav').innerHTML=Object.keys(tabs).map(t=>'<button class="tab" data-view="'+t+'" '+(t===view?'aria-current="page"':'')+'>'+tabs[t][0]+'</button>').join('');
  $('#title').textContent=tabs[view][0];$('#subtitle').textContent=tabs[view][1];$('#new').hidden=!ready||view!=='mine';
  if(!ready){
   $('#nav').innerHTML='';
   $('#title').textContent='작성자 선택';
   $('#subtitle').textContent='기획지원팀 외근기록을 작성할 이름을 선택하세요.';
-  $('#content').innerHTML='<section class="surface"><form id="selectAuthor" class="toolbar"><label>작성자 <select name="authorId" required><option value="">이름 선택</option>'+authorOptions(authors)+'</select></label><button class="primary">시작</button><button class="plain" type="button" data-register>새 작성자 등록</button><button class="plain" type="button" data-lead>팀장 모드</button><button class="plain" type="button" data-reload-authors>목록 새로고침</button></form></section>';
+  $('#content').innerHTML='<section class="surface"><form id="selectAuthor" class="toolbar"><label>작성자 <select name="authorId" required><option value="">이름 선택</option>'+authorOptions(authors)+'</select></label><button class="primary">시작</button><button class="plain" type="button" data-register>새 작성자 등록</button><button class="plain" type="button" data-reload-authors>목록 새로고침</button></form></section>';
   $('#selectAuthor').onsubmit=event=>{
    event.preventDefault();
-   connect(event.currentTarget.elements.authorId.value,'');
+   connect(event.currentTarget.elements.authorId.value);
   };
   return;
  }
  if(online)$('#nav').insertAdjacentHTML('beforeend','<button class="tab" data-refresh>새로고침</button><button class="tab" data-switch>작성자 전환</button>');
- const sorted=records.filter(r=>view!=='mine'||owns(r)).slice().reverse();
+ const sorted=records.slice().reverse();
  if(view==='report'){$('#content').innerHTML=report();return}
- const queue=sorted.filter(r=>['pre','post'].includes(r.state)&&(!online||(r.teamScope&&!r.own)));
- const metrics=view==='queue'?[['사전 확인',queue.filter(r=>r.state==='pre').length],['복귀 확인',queue.filter(r=>r.state==='post').length]]:[['사전 확인 대기',sorted.filter(r=>r.state==='pre').length],['복귀 기록 필요',sorted.filter(r=>['ready','postBack'].includes(r.state)).length],['복귀 확인 대기',sorted.filter(r=>r.state==='post').length],['완료',sorted.filter(r=>r.state==='done').length]];
- $('#content').innerHTML='<div class="summary">'+metrics.map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</div><section class="surface">'+list(view==='queue'?queue:sorted)+'</section>';
+ const metrics=[['복귀 기록 필요',sorted.filter(r=>r.state==='ready').length],['완료',sorted.filter(r=>r.state==='done').length]];
+
+ $('#content').innerHTML='<div class="summary">'+metrics.map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</div><section class="surface">'+list(sorted)+'</section>';
 }
 function modal(title,html){
  $('#dialogTitle').textContent=title;$('#body').innerHTML=html;
@@ -149,19 +148,16 @@ async function loadAuthors(){
  try{authors=await rpc('listAuthors');if(!ready)render()}
  catch(error){showError(error)}
 }
-function rememberAuthor(password){
- try{
-  if(password)localStorage.removeItem(authorStore);
-  else localStorage.setItem(authorStore,authorId);
- }catch{}
+function rememberAuthor(){
+ try{localStorage.setItem(authorStore,authorId)}catch{}
 }
-async function connect(id,password){
+async function connect(id){
  if(busy)return;
  busy=true;
  try{
-  const result=await rpc('loadFieldwork',id,password);
-  authorId=id;leadPassword=password;view='mine';
-  rememberAuthor(password);
+  const result=await rpc('loadFieldwork',id);
+  authorId=id;view='mine';
+  rememberAuthor();
   $('#dialog').close();receive(result);$('#notice').textContent='';
  }catch(error){showError(error)}
  finally{busy=false}
@@ -176,52 +172,38 @@ function authorForm(){
   busy=true;
   try{
    const result=await rpc('registerAuthor',values);
-   authorId=result.person.id;leadPassword='';view='mine';
-   rememberAuthor('');
+   authorId=result.person.id;view='mine';
+   rememberAuthor();
    $('#dialog').close();receive(result);
    $('#notice').textContent='작성자를 등록했습니다.';
   }catch(error){showError(error)}
   finally{busy=false}
  });
 }
-function leadForm(){
- const leads=authors.filter(author=>author.canLead);
- modal('팀장 모드',leads.length?
-  '<form id="form"><div class="fields"><label>팀장<select name="id" required><option value="">이름 선택</option>'+authorOptions(leads)+'</select></label>'+
-  '<label>팀장 PIN<input name="password" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" title="숫자 4자리" required autocomplete="off"></label>'+
-  '</div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">팀장 모드 시작</button></div></form>':
-  '<p>팀장으로 지정된 작성자가 없습니다. 운영 담당자에게 문의해 주세요.</p><div class="actions">'+close+'</div>');
- if(leads.length)bind(values=>{connect(values.id,values.password)});
-}
 function clearAuthor(){
- authorId='';leadPassword='';records=[];ready=false;role='staff';view='mine';
+ authorId='';records=[];ready=false;view='mine';
  try{localStorage.removeItem(authorStore)}catch{}
  $('#account').textContent='';$('#notice').textContent='';$('#dialog').close();render();
  loadAuthors();
 }
 
-const button=(text,attr)=>'<button class="primary" type="button" '+attr+'>'+text+'</button>';
 const input=(label,name,type,value)=>'<label>'+label+'<input required name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(type==='text'?'maxlength="120"':'')+'></label>';
 const details=r=>[['직원',(r.team||person.team)+' · '+(r.job||person.job)+' '+(r.name||person.name)],['외근일',r.day],['목적지',r.dest],['활동 내용',r.activity],['이동수단',r.transport],['예상 활동시간',planned(r)],['실제 활동시간',actual(r)||'—'],['변동 사유',r.reason||'—']].map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('');
 function log(r,name,action){
  r.history.push(name+' · '+action+' · '+stamp());
 }
-function request(r){
- const d=r||{day:date,start:'09:00',end:'10:00'};
- const id=online&&!r?crypto.randomUUID():undefined;
- const options=transports.map(t=>'<option '+(d.transport===t?'selected':'')+'>'+t+'</option>');
- if(d.transport&&!transports.includes(d.transport)){
-  options.unshift('<option selected value="'+esc(d.transport)+'">'+esc(d.transport)+' (기존 기록)</option>');
- }
- modal(r?'외근 신청 보완':'외근 신청','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p><form id="form"><div class="fields">'+input('외근일','day','date',d.day)+input('목적지','dest','text',d.dest)+input('예상 시작','start','time',d.start)+input('예상 종료','end','time',d.end)+'<label>이동수단<select required name="transport"><option value="">선택</option>'+options.join('')+'</select></label><label class="full">활동 내용<textarea required maxlength="500" name="activity">'+esc(d.activity)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">사전 확인 요청</button></div></form>');
+function request(){
+ const d={day:date,start:'09:00',end:'10:00'};
+ const id=online?crypto.randomUUID():undefined;
+ const options=transports.map(t=>'<option>'+t+'</option>');
+ modal('외근 등록','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p><form id="form"><div class="fields">'+input('외근일','day','date',d.day)+input('목적지','dest','text',d.dest)+input('예상 시작','start','time',d.start)+input('예상 종료','end','time',d.end)+'<label>이동수단<select required name="transport"><option value="">선택</option>'+options.join('')+'</select></label><label class="full">활동 내용<textarea required maxlength="500" name="activity">'+esc(d.activity)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">외근 등록</button></div></form>');
  bind(values=>{
   if(!values.dest||!values.activity)return '목적지와 활동 내용을 입력해 주세요.';
   if(values.start>=values.end)return '종료시간은 시작시간보다 늦어야 합니다.';
-  if(online){submit(r?'resubmit':'create',r,values,'사전 확인을 요청했습니다.',id);return}
-  const updated={...(r||{id:'local-'+Date.now(),history:[]}),...values,state:'pre',preSelf:stamp()};
-  log(updated,person.name,'사전 확인 요청');
-  if(r)records=records.map(x=>x.id===r.id?updated:x);else records.push(updated);
-  save('사전 확인을 요청했습니다.');
+  if(online){submit('create',null,values,'외근을 등록했습니다.',id);return}
+  const updated={id:'local-'+Date.now(),history:[],...values,state:'ready',preSelf:stamp()};
+  log(updated,person.name,'외근 등록');records.push(updated);
+  save('외근을 등록했습니다.');
  });
 }
 function bind(handler){
@@ -233,45 +215,26 @@ function bind(handler){
  });
 }
 function returnForm(r){
- modal('복귀 기록','<dl class="facts">'+details(r)+'</dl><form id="form"><button type="button" class="plain" id="same">예정 시간과 같음</button><div class="fields">'+input('실제 시작','actualStart','time',r.actualStart)+input('실제 종료','actualEnd','time',r.actualEnd)+'<label class="full">활동시간 변동 사유<textarea name="reason" maxlength="500">'+esc(r.reason)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">복귀 확인 요청</button></div></form>');
+ modal('복귀 기록','<dl class="facts">'+details(r)+'</dl><form id="form"><button type="button" class="plain" id="same">예정 시간과 같음</button><div class="fields">'+input('실제 시작','actualStart','time',r.actualStart)+input('실제 종료','actualEnd','time',r.actualEnd)+'<label class="full">활동시간 변동 사유<textarea name="reason" maxlength="500">'+esc(r.reason)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">복귀 기록 저장</button></div></form>');
  $('#same').onclick=()=>{$('[name=actualStart]').value=r.start;$('[name=actualEnd]').value=r.end;$('[name=reason]').value=''};
  bind(v=>{
   if(v.actualStart>=v.actualEnd)return '종료시간은 시작시간보다 늦어야 합니다.';
   if(span(v.actualStart,v.actualEnd)!==planned(r)&&!v.reason)return '예정 시간과 달라진 사유를 입력해 주세요.';
-  if(online){submit('return',r,v,'복귀 확인을 요청했습니다.');return}
-  Object.assign(r,v,{state:'post',postSelf:stamp()});log(r,person.name,'복귀 확인 요청');save('복귀 확인을 요청했습니다.');
+  if(online){submit('return',r,v,'복귀 기록을 저장했습니다.');return}
+  Object.assign(r,v,{state:'done',postSelf:stamp()});log(r,person.name,'복귀 기록 저장');save('복귀 기록을 저장했습니다.');
  });
 }
 function openRecord(r){
- const canReview=role==='lead'&&(!online||(r.teamScope&&!r.own))&&['pre','post'].includes(r.state);
- let actions=close;
- if(canReview)actions+=button('보완 요청','data-revise')+button(r.state==='pre'?'사전 확인':'복귀 확인','data-approve');
- if(view==='mine'&&owns(r)&&r.state==='back')actions+=button('보완 후 다시 요청','data-resubmit');
- if(view==='mine'&&owns(r)&&['ready','postBack'].includes(r.state))actions+=button('복귀 기록 입력','data-return');
- modal('외근 상세','<span class="pill">'+stages[r.state]+'</span><dl class="facts">'+details(r)+'</dl><h3>확인 이력</h3><ul class="audit">'+r.history.map(h=>'<li>'+esc(h)+'</li>').join('')+'</ul><p class="warning" role="alert"></p><div class="actions">'+actions+'</div>');
- const approve=$('[data-approve]'),revise=$('[data-revise]'),resubmit=$('[data-resubmit]'),ret=$('[data-return]');
- if(approve)approve.onclick=()=>{
-  const before=r.state==='pre';
-  if(online){submit('approve',r,{},(before?'사전 확인':'복귀 확인')+'했습니다.');return}
-  r.state=before?'ready':'done';r[before?'preLead':'postLead']=stamp();
-  const action=before?'사전 확인':'복귀 확인';
-  log(r,manager,action);save(action+'했습니다.');
- };
- if(revise)revise.onclick=()=>{
-  modal('보완 요청','<form id="form"><label>보완 사유<textarea required name="comment" maxlength="500"></textarea></label><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">보완 요청 보내기</button></div></form>');
-  bind(v=>{if(!v.comment)return '보완 사유를 입력해 주세요.';if(online){submit('revise',r,v,'보완을 요청했습니다.');return}r.state=r.state==='pre'?'back':'postBack';log(r,manager,'보완 요청 · '+v.comment);save('보완을 요청했습니다.')});
- };
- if(resubmit)resubmit.onclick=()=>request(r);
- if(ret)ret.onclick=()=>returnForm(r);
+ const history=r.history.map(h=>'<li>'+esc(h)+'</li>').join('');
+ modal('외근 상세','<span class="pill">'+stages[r.state]+'</span><dl class="facts">'+details(r)+
+  '</dl><h3>기록 이력</h3><ul class="audit">'+history+'</ul><div class="actions">'+close+'</div>');
 }
-$('#role').onchange=e=>{role=e.target.value;view=role==='lead'?'queue':'mine';$('#notice').textContent='';render()};
 $('#new').onclick=()=>request();
 document.addEventListener('change',e=>{if(e.target.id==='month'&&e.target.value){month=e.target.value;render();$('#month').focus()}});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(busy)return;
  if(b.hasAttribute('data-register')){authorForm();return}
- if(b.hasAttribute('data-lead')){leadForm();return}
  if(b.hasAttribute('data-switch')){clearAuthor();return}
  if(b.hasAttribute('data-reload-authors')){loadAuthors();return}
  if(b.hasAttribute('data-refresh')){refresh();return}
@@ -280,11 +243,11 @@ document.addEventListener('click',e=>{
  if(b.dataset.view){view=b.dataset.view;$('#notice').textContent='';render()}
  if(b.dataset.id){
   const r=records.find(x=>x.id===b.dataset.id);
-  if(view==='mine'&&owns(r)&&r.state==='ready')returnForm(r);else openRecord(r);
+  if(view==='mine'&&r.state==='ready')returnForm(r);else openRecord(r);
  }
 });
 $('#dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
-if(online){$('#demoRole').hidden=true;$('#account').hidden=false}
+if(online)$('#account').hidden=false
 render();
 if(online){if(authorId)refresh();else loadAuthors()}
 </script>

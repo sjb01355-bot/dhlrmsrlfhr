@@ -1,8 +1,5 @@
 const ZONE = 'Asia/Seoul';
 const TEAM = '기획지원팀';
-const LEAD_PIN_LIMIT = 5;
-const LEAD_PIN_WINDOW_MS = 10 * 60 * 1000;
-const LEAD_PIN_ATTEMPTS = 'FIELDWORK_LEAD_PIN_ATTEMPTS';
 const AUTHORS = ['authorId', 'name', 'job', 'role', 'active', 'keyHash'];
 const LOG = ['id', 'date', 'team', 'authorId', 'state', 'recordJson'];
 const TRANSPORT = ['스파크', '레이', '아반떼', '카니발', '스타렉스', '자차'];
@@ -63,13 +60,13 @@ function registerAuthor(input) {
 }
 
 function listAuthors() {
-  return activeAuthors_(database_()).map(([id, name, job, role]) => ({id, name, job, canLead: role === 'lead'}))
+  return activeAuthors_(database_()).map(([id, name, job]) => ({id, name, job}))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
-function loadFieldwork(authorId, leadPassword) {
+function loadFieldwork(authorId) {
   const db = database_();
-  return snapshot_(db, author_(db, authorId, leadPassword));
+  return snapshot_(db, author_(db, authorId));
 }
 
 function changeFieldwork(input) {
@@ -78,7 +75,7 @@ function changeFieldwork(input) {
   if (!lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     const db = database_();
-    const actor = author_(db, input.authorId, input.leadPassword, true);
+    const actor = author_(db, input.authorId);
     const sheet = sheet_(db, 'Fieldwork', LOG);
     const id = text_(input.id, 40, true);
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('기록 번호가 올바르지 않습니다.');
@@ -96,38 +93,19 @@ function changeFieldwork(input) {
       }
       row = {
         id, authorId: actor.id, name: actor.name, team: actor.team, job: actor.job,
-        ...plan_(values), state: 'pre', preSelf: now, history: [], version: 0
+        ...plan_(values), state: 'ready', preSelf: now, history: [], version: 0
       };
-      action = '사전 확인 요청';
+      action = '외근 등록';
     } else {
       if (!existing) throw new Error('외근 기록을 찾을 수 없습니다.');
       row = existing.record;
-      const review = op === 'approve' || op === 'revise';
-      if (review) {
-        if (actor.role !== 'lead' || row.team !== actor.team || row.authorId === actor.id) deny_();
-      } else if (row.authorId !== actor.id) {
-        deny_();
-      }
+      if (row.authorId !== actor.id) deny_();
       if (row.version !== input.version) throw new Error('다른 화면에서 기록이 변경됐습니다. 화면을 갱신해 주세요.');
-      if (op === 'resubmit' && row.state === 'back') {
-        Object.assign(row, plan_(values, row.transport), {state: 'pre', preSelf: now});
-        action = '사전 확인 재요청';
-      } else if (op === 'return' && ['ready', 'postBack'].includes(row.state)) {
+      if (op === 'return' && displayState_(row.state) === 'ready') {
         const [actualStart, actualEnd] = interval_(values.actualStart, values.actualEnd);
         const reason = text_(values.reason, 500, actualStart !== row.start || actualEnd !== row.end);
-        Object.assign(row, {actualStart, actualEnd, reason, state: 'post', postSelf: now});
-        action = '복귀 확인 요청';
-      } else if (review && ['pre', 'post'].includes(row.state)) {
-        const pre = row.state === 'pre';
-        if (op === 'approve') {
-          row.state = pre ? 'ready' : 'done';
-          row[pre ? 'preLead' : 'postLead'] = now;
-          row[pre ? 'preLeadName' : 'postLeadName'] = actor.name;
-          action = pre ? '사전 확인' : '복귀 확인';
-        } else {
-          row.state = pre ? 'back' : 'postBack';
-          action = (pre ? '사전' : '복귀') + ' 보완 요청 · ' + text_(values.comment, 500, true);
-        }
+        Object.assign(row, {actualStart, actualEnd, reason, state: 'done', postSelf: now});
+        action = '복귀 기록 저장';
       } else {
         throw new Error('현재 단계에서는 이 작업을 할 수 없습니다.');
       }
@@ -178,48 +156,15 @@ function activeAuthors_(db) {
     id && name && job && ['staff', 'lead'].includes(role) && active.toLowerCase() === 'true');
 }
 
-function author_(db, authorId, leadPassword, alreadyLocked = false) {
+function author_(db, authorId) {
   const row = activeAuthors_(db).find(author => author[0] === authorId);
   if (!row) throw new Error('사용할 수 없는 작성자입니다. 다시 선택해 주세요.');
-  const [id, name, job, registeredRole] = row;
-  let role = 'staff';
-  if (leadPassword) {
-    if (registeredRole !== 'lead') deny_();
-    verifyLeadPin_(leadPassword, alreadyLocked);
-    role = 'lead';
-  }
-  return {id, name, job, role, team: TEAM};
+  const [id, name, job] = row;
+  return {id, name, job, team: TEAM};
 }
 
-function verifyLeadPin_(pin, alreadyLocked) {
-  const lock = alreadyLocked ? null : LockService.getScriptLock();
-  if (lock && !lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
-  try {
-    const properties = PropertiesService.getScriptProperties();
-    const expected = properties.getProperty('FIELDWORK_LEAD_CODE');
-    if (!expected || !/^[0-9]{4}$/.test(expected)) {
-      throw new Error('관리자가 스크립트 속성 FIELDWORK_LEAD_CODE에 숫자 4자리 PIN을 설정해야 합니다.');
-    }
-    const now = Date.now();
-    const stored = JSON.parse(properties.getProperty(LEAD_PIN_ATTEMPTS) || 'null');
-    const active = stored && stored.until > now;
-    if (active && stored.count >= LEAD_PIN_LIMIT) throw leadPinLocked_(stored.until - now);
-    if (typeof pin === 'string' && pin === expected) {
-      if (stored) properties.deleteProperty(LEAD_PIN_ATTEMPTS);
-      return;
-    }
-    const count = (active ? stored.count : 0) + 1;
-    const until = count === LEAD_PIN_LIMIT || !active ? now + LEAD_PIN_WINDOW_MS : stored.until;
-    properties.setProperty(LEAD_PIN_ATTEMPTS, JSON.stringify({count, until}));
-    if (count >= LEAD_PIN_LIMIT) throw leadPinLocked_(until - now);
-    throw new Error('팀장 PIN이 일치하지 않습니다. 남은 시도 횟수는 ' + (LEAD_PIN_LIMIT - count) + '회입니다.');
-  } finally {
-    if (lock) lock.releaseLock();
-  }
-}
-
-function leadPinLocked_(remainingMs) {
-  return new Error('팀장 모드 입력이 잠겼습니다. 약 ' + Math.ceil(remainingMs / 60000) + '분 후 다시 시도해 주세요.');
+function displayState_(state) {
+  return state === 'post' || state === 'done' ? 'done' : 'ready';
 }
 
 function entries_(sheet) {
@@ -237,15 +182,15 @@ function snapshot_(db, actor, entries) {
     person: actor,
     today: Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd'),
     records: items.map(item => item.record)
-      .filter(row => row.authorId === actor.id || (actor.role === 'lead' && row.team === actor.team))
+      .filter(row => row.authorId === actor.id)
       .map(({employeeEmail, ...row}) => ({
-        ...row, own: row.authorId === actor.id, teamScope: row.team === actor.team,
+        ...row, state: displayState_(row.state),
         history: row.history.map(event => [event.name, event.action, event.at].join(' · '))
       }))
   };
 }
 
-function plan_(values, previousTransport) {
+function plan_(values) {
   const day = text_(values.day, 10, true);
   const parsed = new Date(day + 'T00:00:00Z');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(parsed) || parsed.toISOString().slice(0, 10) !== day) {
@@ -253,7 +198,7 @@ function plan_(values, previousTransport) {
   }
   const [start, end] = interval_(values.start, values.end);
   const transport = text_(values.transport, 15, true);
-  if (!TRANSPORT.includes(transport) && transport !== previousTransport) throw new Error('이동수단을 선택해 주세요.');
+  if (!TRANSPORT.includes(transport)) throw new Error('이동수단을 선택해 주세요.');
   return {day, start, end, transport, dest: text_(values.dest, 120, true), activity: text_(values.activity, 500, true)};
 }
 
