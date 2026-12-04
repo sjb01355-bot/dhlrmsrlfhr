@@ -9,7 +9,7 @@
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #5484ef;outline-offset:2px}header{background:#142848;color:white;padding:16px max(20px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}.brand small{color:#c7d6f1;display:block}.brand strong{font-size:21px}.role{display:grid;gap:3px;font-size:12px}.role select{background:#fff;color:#18283a;border-radius:8px;padding:7px}.nav{background:white;border-bottom:1px solid var(--line)}nav{max-width:1120px;margin:auto;display:flex;gap:12px;padding:0 14px}.tab{border:0;background:transparent;min-height:50px;padding:0 10px;border-bottom:3px solid transparent}.tab[aria-current]{border-color:var(--blue);color:var(--blue);font-weight:700}main{max-width:1120px;margin:auto;padding:25px 16px}.hero{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}.hero h1{font-size:32px;letter-spacing:-.06em;margin:0}.hero p{color:var(--muted);margin:4px 0 0}.primary,.plain{padding:8px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;min-height:42px;white-space:nowrap}.danger{color:#a52727;border-color:#e1b3b3}.primary{background:var(--blue);color:white;border-color:var(--blue);font-weight:700}.surface{background:white;border:1px solid var(--line);border-radius:14px;padding:16px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:15px}.summary div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}.summary strong{display:block;font-size:24px;color:var(--blue)}.item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;border-bottom:1px solid var(--line);padding:13px 0}.item:first-child{padding-top:0}.item:last-child{border-bottom:0;padding-bottom:0}.item h2{font-size:17px;margin:5px 0}.item p{margin:0;color:var(--muted);overflow-wrap:anywhere}.pill{display:inline-block;background:#e8efff;color:#29458c;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700}.pill.done{background:#e1f4eb;color:#14633f}.pill.back{background:#fff1e0;color:#814509}.empty{color:var(--muted);margin:5px 0}.notice{margin:0 0 12px;color:#1a6848;font-weight:650}.notice:empty,.warning:empty{display:none}dialog{border:1px solid var(--line);border-radius:15px;color:inherit;width:min(610px,calc(100% - 24px));max-height:92dvh;padding:20px}dialog::backdrop{background:#10274699}dialog h2{margin:0 0 12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.full{grid-column:1/-1}form label{display:grid;gap:3px}input,select,textarea{border:1px solid #9eb0c9;border-radius:7px;background:#fff;padding:8px;min-width:0;min-height:42px}textarea{min-height:62px}.actions,.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.actions{justify-content:flex-end;margin-top:13px}.warning{color:#942b18;background:#fff1e7;border-radius:6px;padding:7px}.facts{display:grid;grid-template-columns:115px minmax(0,1fr);gap:7px;margin:10px 0}.facts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.facts dt{color:var(--muted)}.audit{font-size:13px;color:var(--muted);padding-left:20px}.sheet{margin-top:13px;overflow:auto}.paper{min-width:850px;color:#151515}.paper h2{text-align:center;margin:6px}.paper table{border-collapse:collapse;width:100%;font-size:12px}.paper td,.paper th{border:1px solid #667082;text-align:center;padding:6px 4px;overflow-wrap:anywhere}.paper td.wrap{white-space:pre-wrap;text-align:left}.paper th{background:#ecf0fa}.paper .cover{display:grid;grid-template-columns:1fr 275px;align-items:end;gap:10px;margin-bottom:8px}.cover td{height:29px}.paper small{display:block;margin-top:8px}.paper col.content{width:22%}
 .paper td.delegated-approval{text-align:left;vertical-align:top;padding:2px 4px}
 .report-mobile{display:none}
-.report-edit{margin-top:5px;text-align:left}.paper .report-edit{display:block}
+.report-edit{margin-top:5px;text-align:left}.report-help{margin:8px 0;color:var(--muted)}.paper .report-edit{display:block}
 @media screen and (max-width:760px){
  .report-table{display:none}
  .report-mobile{display:block;margin-top:12px}
@@ -40,7 +40,7 @@
  #selectAuthor{display:grid;grid-template-columns:minmax(0,1fr)}
  .toolbar label{min-width:0}
 }
-@media print{@page{size:A4 landscape;margin:10mm}body{background:white}header,.nav,.hero,.toolbar,.notice,.report-mobile,.report-edit{display:none!important}main{padding:0;max-width:none}.sheet{margin:0;overflow:visible;border:0;padding:0}.paper{min-width:0}.paper table{font-size:9px}.paper thead{display:table-header-group}.paper tr{break-inside:avoid}.paper th{print-color-adjust:exact}}
+@media print{@page{size:A4 landscape;margin:10mm}body{background:white}header,.nav,.hero,.toolbar,.notice,.report-mobile,.report-edit,.report-help{display:none!important}main{padding:0;max-width:none}.sheet{margin:0;overflow:visible;border:0;padding:0}.paper{min-width:0}.paper table{font-size:9px}.paper thead{display:table-header-group}.paper tr{break-inside:avoid}.paper th{print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -211,21 +211,30 @@ async function loadReport(){
  }
  if(view==='report')render();
 }
+const canEditReport=r=>!online||Number.isInteger(r.version);
 function reportEditButton(r){
- if(online&&!Number.isInteger(r.version))return '';
+ if(!canEditReport(r))return '';
  return '<button class="plain report-edit" type="button" data-edit="'+esc(r.id)+'">내용 수정</button>';
 }
 function report(){
  const items=monthlyRecords();
  const monthPicker='<label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label>';
  if(reportStatus)return '<div class="toolbar">'+monthPicker+'</div><p role="status">'+esc(reportStatus)+'</p>';
+ const editableCount=items.filter(canEditReport).length;
+ const ownMissingVersion=online&&items.some(r=>!canEditReport(r)&&records.some(own=>own.id===r.id));
+ const reportHelp=ownMissingVersion?'수정 정보를 가져오지 못했습니다. Apps Script의 Code.gs와 index.html을 최신 코드로 저장하고 새 버전을 배포해 주세요.':
+  editableCount?person.name+'님이 수정할 수 있는 기록 '+editableCount+'건':
+  person.name+'님 명의의 완료 기록이 이 달에 없습니다. 다른 작성자의 기록을 수정하려면 작성자 전환을 사용하세요.';
+
  const label=(who,when)=>when?esc(who)+'<br>'+esc(when):'';
  const cards=items.map(r=>'<article class="item"><div><h2>'+esc(r.dest+' · '+r.activity)+'</h2>'+
   '<p>'+esc(r.day+' · '+(r.name||person.name)+' · '+r.transport)+'</p>'+
   '<p>예정 '+esc(planned(r))+' · 실제 '+esc(actual(r))+'</p></div>'+
   '<div><button class="plain" data-id="'+esc(r.id)+'">상세 보기</button> '+reportEditButton(r)+'</div></article>').join('');
  const row=(r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.job||person.job)+'</td><td>'+esc(r.name||person.name)+'</td><td>'+esc(r.day.slice(5).replace('-','. '))+'</td><td class="wrap">'+esc(r.dest+' / '+r.activity)+reportEditButton(r)+'</td><td>'+esc(r.transport)+'</td><td>'+esc(planned(r))+'</td><td>'+label(r.name||person.name,r.preSelf)+'</td><td>'+label(r.preLeadName||manager,r.preLead)+'</td><td>'+esc(actual(r))+'</td><td class="wrap">'+esc(r.reason)+'</td><td>'+label(r.name||person.name,r.postSelf)+'</td><td>'+label(r.postLeadName||manager,r.postLead)+'</td></tr>';
- return '<div class="toolbar">'+monthPicker+'<button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><button class="plain" data-excel '+(!items.length?'disabled':'')+'>엑셀 다운로드</button><span>완료 '+items.length+'건</span></div><section class="surface report-mobile" aria-label="월별 외근 목록">'+
+ return '<div class="toolbar">'+monthPicker+'<button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><button class="plain" data-excel '+(!items.length?'disabled':'')+'>엑셀 다운로드</button>'+
+  (editableCount?'<button class="primary" type="button" data-edit-list>내 기록 수정</button>':'')+
+  '<span>완료 '+items.length+'건</span></div><p class="report-help">'+esc(reportHelp)+'</p><section class="surface report-mobile" aria-label="월별 외근 목록">'+
   (cards||'<p class="empty">이 달에 완료된 기록이 없습니다.</p>')+
   '</section><section class="surface sheet report-table" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td class="delegated-approval">전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 스파크, 레이, 아반떼, 카니발, 스타렉스, 자차</small></div></section>';
 }
@@ -340,6 +349,13 @@ function returnForm(r){
   Object.assign(r,v,{state:'done',postSelf:stamp()});log(r,person.name,'복귀 기록 저장');save('복귀 기록을 저장했습니다.');
  });
 }
+function chooseReportEdit(){
+ const items=monthlyRecords().filter(canEditReport);
+ if(!items.length)return;
+ modal('내 기록 수정',items.map(r=>'<article class="item"><div><h2>'+esc(r.dest)+'</h2><p>'+
+  esc(r.day+' · '+planned(r)+' · '+r.activity)+'</p></div>'+reportEditButton(r)+'</article>').join('')+
+  '<div class="actions">'+close+'</div>');
+}
 function editReportText(r){
  const comment=(label,name,value)=>'<label class="full">'+label+'<textarea name="'+name+
   '" maxlength="500" '+(name==='activity'?'required':'')+'>'+esc(value)+'</textarea></label>';
@@ -386,9 +402,10 @@ document.addEventListener('click',e=>{
  if(b.hasAttribute('data-close'))$('#dialog').close();
  if(b.hasAttribute('data-print'))window.print();
  if(b.hasAttribute('data-excel'))downloadExcel();
+ if(b.hasAttribute('data-edit-list')&&view==='report'){chooseReportEdit();return}
  if(b.dataset.edit&&view==='report'){
   const record=monthlyRecords().find(r=>r.id===b.dataset.edit);
-  if(record&&(!online||Number.isInteger(record.version)))editReportText(record);
+  if(record&&canEditReport(record))editReportText(record);
   return;
  }
  if(b.dataset.delete){
