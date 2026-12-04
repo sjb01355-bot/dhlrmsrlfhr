@@ -152,7 +152,7 @@ function leadForm(){
  const leads=authors.filter(author=>author.canLead);
  modal('팀장 모드',leads.length?
   '<form id="form"><div class="fields"><label>팀장<select name="id" required><option value="">이름 선택</option>'+authorOptions(leads)+'</select></label>'+
-  '<label>팀장 비밀번호<input name="password" type="password" required autocomplete="current-password"></label>'+
+  '<label>팀장 PIN<input name="password" type="password" inputmode="numeric" minlength="4" maxlength="4" pattern="[0-9]{4}" title="숫자 4자리" required autocomplete="off"></label>'+
   '</div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">팀장 모드 시작</button></div></form>':
   '<p>팀장으로 지정된 작성자가 없습니다. 운영 담당자에게 문의해 주세요.</p><div class="actions">'+close+'</div>');
  if(leads.length)bind(values=>{connect(values.id,values.password)});

@@ -1,5 +1,8 @@
 const ZONE = 'Asia/Seoul';
 const TEAM = '기획지원팀';
+const LEAD_PIN_LIMIT = 5;
+const LEAD_PIN_WINDOW_MS = 10 * 60 * 1000;
+const LEAD_PIN_ATTEMPTS = 'FIELDWORK_LEAD_PIN_ATTEMPTS';
 const AUTHORS = ['authorId', 'name', 'job', 'role', 'active', 'keyHash'];
 const LOG = ['id', 'date', 'team', 'authorId', 'state', 'recordJson'];
 const TRANSPORT = ['관차', '자차', '도보', '대중교통', '기타'];
@@ -73,7 +76,7 @@ function changeFieldwork(input) {
   if (!lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
   try {
     const db = database_();
-    const actor = author_(db, input.authorId, input.leadPassword);
+    const actor = author_(db, input.authorId, input.leadPassword, true);
     const sheet = sheet_(db, 'Fieldwork', LOG);
     const id = text_(input.id, 40, true);
     if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('기록 번호가 올바르지 않습니다.');
@@ -173,19 +176,48 @@ function activeAuthors_(db) {
     id && name && job && ['staff', 'lead'].includes(role) && active.toLowerCase() === 'true');
 }
 
-function author_(db, authorId, leadPassword) {
+function author_(db, authorId, leadPassword, alreadyLocked = false) {
   const row = activeAuthors_(db).find(author => author[0] === authorId);
   if (!row) throw new Error('사용할 수 없는 작성자입니다. 다시 선택해 주세요.');
   const [id, name, job, registeredRole] = row;
   let role = 'staff';
   if (leadPassword) {
-    const expected = PropertiesService.getScriptProperties().getProperty('FIELDWORK_LEAD_CODE');
-    if (registeredRole !== 'lead' || !expected || expected.length < 20 || leadPassword !== expected) {
-      throw new Error('팀장 비밀번호를 확인해 주세요.');
-    }
+    if (registeredRole !== 'lead') deny_();
+    verifyLeadPin_(leadPassword, alreadyLocked);
     role = 'lead';
   }
   return {id, name, job, role, team: TEAM};
+}
+
+function verifyLeadPin_(pin, alreadyLocked) {
+  const lock = alreadyLocked ? null : LockService.getScriptLock();
+  if (lock && !lock.tryLock(10000)) throw new Error('다른 요청을 처리 중입니다. 잠시 후 다시 시도해 주세요.');
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const expected = properties.getProperty('FIELDWORK_LEAD_CODE');
+    if (!expected || !/^[0-9]{4}$/.test(expected)) {
+      throw new Error('관리자가 스크립트 속성 FIELDWORK_LEAD_CODE에 숫자 4자리 PIN을 설정해야 합니다.');
+    }
+    const now = Date.now();
+    const stored = JSON.parse(properties.getProperty(LEAD_PIN_ATTEMPTS) || 'null');
+    const active = stored && stored.until > now;
+    if (active && stored.count >= LEAD_PIN_LIMIT) throw leadPinLocked_(stored.until - now);
+    if (typeof pin === 'string' && pin === expected) {
+      if (stored) properties.deleteProperty(LEAD_PIN_ATTEMPTS);
+      return;
+    }
+    const count = (active ? stored.count : 0) + 1;
+    const until = count === LEAD_PIN_LIMIT || !active ? now + LEAD_PIN_WINDOW_MS : stored.until;
+    properties.setProperty(LEAD_PIN_ATTEMPTS, JSON.stringify({count, until}));
+    if (count >= LEAD_PIN_LIMIT) throw leadPinLocked_(until - now);
+    throw new Error('팀장 PIN이 일치하지 않습니다. 남은 시도 횟수는 ' + (LEAD_PIN_LIMIT - count) + '회입니다.');
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+function leadPinLocked_(remainingMs) {
+  return new Error('팀장 모드 입력이 잠겼습니다. 약 ' + Math.ceil(remainingMs / 60000) + '분 후 다시 시도해 주세요.');
 }
 
 function entries_(sheet) {
