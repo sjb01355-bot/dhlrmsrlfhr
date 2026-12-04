@@ -24,9 +24,9 @@ let date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Dat
 const stamp=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'}).format(new Date());
 let person={name:'김하늘',team:'기획지원팀',job:'사회복지사'}, manager='이다온';
 const stages={pre:'사전 확인 대기',ready:'사전 확인 완료',post:'복귀 확인 대기',done:'완료',back:'보완 요청',postBack:'복귀 보완 요청'};
-const transports=['관차','자차','도보','대중교통','기타'];
+const transports=['스파크','레이','아반떼','카니발','스타렉스','자차'];
 const tabs={mine:['내 외근기록','신청부터 복귀 확인까지 한눈에 확인하세요.'],queue:['팀장 확인함','사전 확인과 복귀 확인이 필요한 외근입니다.'],report:['월별 기록부','팀의 완료된 외근을 기존 양식으로 인쇄합니다.']};
-const initial={id:'sample',day:date,dest:'양주시청',activity:'사업 관련 자료 제출',transport:'대중교통',start:'09:00',end:'10:00',actualStart:'',actualEnd:'',reason:'',state:'pre',preSelf:date+' 08:30',history:['김하늘 · 사전 확인 요청 · '+date+' 08:30']};
+const initial={id:'sample',day:date,dest:'양주시청',activity:'사업 관련 자료 제출',transport:'스파크',start:'09:00',end:'10:00',actualStart:'',actualEnd:'',reason:'',state:'pre',preSelf:date+' 08:30',history:['김하늘 · 사전 확인 요청 · '+date+' 08:30']};
 const store='yangju-fieldwork-demo-v1';
 const online=Boolean(window.google && google.script && google.script.run);
 let records=online?[]:[initial],role='staff',view='mine',month=date.slice(0,7);
@@ -78,7 +78,7 @@ function report(){
  const items=records.filter(r=>r.state==='done'&&(!online||r.teamScope)&&r.day.slice(0,7)===month).sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
  const label=(who,when)=>when?esc(who)+'<br>'+esc(when):'';
  const row=(r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.job||person.job)+'</td><td>'+esc(r.name||person.name)+'</td><td>'+esc(r.day.slice(5).replace('-','. '))+'</td><td class="wrap">'+esc(r.dest+' / '+r.activity)+'</td><td>'+esc(r.transport)+'</td><td>'+esc(planned(r))+'</td><td>'+label(r.name||person.name,r.preSelf)+'</td><td>'+label(r.preLeadName||manager,r.preLead)+'</td><td>'+esc(actual(r))+'</td><td class="wrap">'+esc(r.reason)+'</td><td>'+label(r.name||person.name,r.postSelf)+'</td><td>'+label(r.postLeadName||manager,r.postLead)+'</td></tr>';
- return '<div class="toolbar"><label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label><button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><span>완료 '+items.length+'건</span></div><section class="surface sheet" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td>전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 복귀 확인이 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 관차, 자차, 도보, 대중교통 등</small></div></section>';
+ return '<div class="toolbar"><label>기록 월 <input id="month" type="month" value="'+esc(month)+'"></label><button class="plain" data-print '+(!items.length?'disabled':'')+'>인쇄 / PDF 저장</button><span>완료 '+items.length+'건</span></div><section class="surface sheet" aria-label="월별 서식"><div class="paper"><small>[서식-운-40호]</small><div class="cover"><div><h2>외근기록부</h2><table><tr><th>팀명</th><td>'+esc(person.team)+'</td><th>월</th><td>'+esc(month)+'</td></tr></table></div><table aria-label="월간 결재란"><tr><th rowspan="2">결재</th><th>담당</th><th>팀장</th><th>사무국장</th></tr><tr><td></td><td></td><td>전결</td></tr></table></div><table><colgroup><col span="4"><col class="content"><col span="8"></colgroup><thead><tr><th rowspan="2">연번</th><th colspan="2">활동자</th><th rowspan="2">날짜</th><th rowspan="2">목적지 및 활동 내용</th><th rowspan="2">이동수단</th><th rowspan="2">예상 활동시간</th><th colspan="2">사전 확인</th><th rowspan="2">실제 활동시간</th><th rowspan="2">활동시간 변동사유</th><th colspan="2">복귀 확인</th></tr><tr><th>직위</th><th>성명</th><th>본인</th><th>팀장</th><th>본인</th><th>팀장</th></tr></thead><tbody>'+(items.map(row).join('')||'<tr><td colspan="13">이 달에 복귀 확인이 완료된 기록이 없습니다.</td></tr>')+'</tbody></table><small>※ 이동수단 · 스파크, 레이, 아반떼, 카니발, 스타렉스, 자차</small></div></section>';
 }
 function render(){
  $('#nav').innerHTML=(role==='staff'?['mine']:online?['mine','queue','report']:['queue','report']).map(t=>'<button class="tab" data-view="'+t+'" '+(t===view?'aria-current="page"':'')+'>'+tabs[t][0]+'</button>').join('');
@@ -173,7 +173,11 @@ function log(r,name,action){
 function request(r){
  const d=r||{day:date,start:'09:00',end:'10:00'};
  const id=online&&!r?crypto.randomUUID():undefined;
- modal(r?'외근 신청 보완':'외근 신청','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p><form id="form"><div class="fields">'+input('외근일','day','date',d.day)+input('목적지','dest','text',d.dest)+input('예상 시작','start','time',d.start)+input('예상 종료','end','time',d.end)+'<label>이동수단<select required name="transport"><option value="">선택</option>'+transports.map(t=>'<option '+(d.transport===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label><label class="full">활동 내용<textarea required maxlength="500" name="activity">'+esc(d.activity)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">사전 확인 요청</button></div></form>');
+ const options=transports.map(t=>'<option '+(d.transport===t?'selected':'')+'>'+t+'</option>');
+ if(d.transport&&!transports.includes(d.transport)){
+  options.unshift('<option selected value="'+esc(d.transport)+'">'+esc(d.transport)+' (기존 기록)</option>');
+ }
+ modal(r?'외근 신청 보완':'외근 신청','<p>'+esc(person.team+' · '+person.job+' '+person.name)+'</p><form id="form"><div class="fields">'+input('외근일','day','date',d.day)+input('목적지','dest','text',d.dest)+input('예상 시작','start','time',d.start)+input('예상 종료','end','time',d.end)+'<label>이동수단<select required name="transport"><option value="">선택</option>'+options.join('')+'</select></label><label class="full">활동 내용<textarea required maxlength="500" name="activity">'+esc(d.activity)+'</textarea></label></div><p class="warning" role="alert"></p><div class="actions">'+close+'<button class="primary">사전 확인 요청</button></div></form>');
  bind(values=>{
   if(!values.dest||!values.activity)return '목적지와 활동 내용을 입력해 주세요.';
   if(values.start>=values.end)return '종료시간은 시작시간보다 늦어야 합니다.';

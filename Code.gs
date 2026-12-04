@@ -5,7 +5,7 @@ const LEAD_PIN_WINDOW_MS = 10 * 60 * 1000;
 const LEAD_PIN_ATTEMPTS = 'FIELDWORK_LEAD_PIN_ATTEMPTS';
 const AUTHORS = ['authorId', 'name', 'job', 'role', 'active', 'keyHash'];
 const LOG = ['id', 'date', 'team', 'authorId', 'state', 'recordJson'];
-const TRANSPORT = ['관차', '자차', '도보', '대중교통', '기타'];
+const TRANSPORT = ['스파크', '레이', '아반떼', '카니발', '스타렉스', '자차'];
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index').setTitle('외근기록부');
@@ -108,7 +108,7 @@ function changeFieldwork(input) {
       }
       if (row.version !== input.version) throw new Error('다른 화면에서 기록이 변경됐습니다. 화면을 갱신해 주세요.');
       if (op === 'resubmit' && row.state === 'back') {
-        Object.assign(row, plan_(values), {state: 'pre', preSelf: now});
+        Object.assign(row, plan_(values, row.transport), {state: 'pre', preSelf: now});
         action = '사전 확인 재요청';
       } else if (op === 'return' && ['ready', 'postBack'].includes(row.state)) {
         const [actualStart, actualEnd] = interval_(values.actualStart, values.actualEnd);
@@ -243,7 +243,7 @@ function snapshot_(db, actor, entries) {
   };
 }
 
-function plan_(values) {
+function plan_(values, previousTransport) {
   const day = text_(values.day, 10, true);
   const parsed = new Date(day + 'T00:00:00Z');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(parsed) || parsed.toISOString().slice(0, 10) !== day) {
@@ -251,7 +251,7 @@ function plan_(values) {
   }
   const [start, end] = interval_(values.start, values.end);
   const transport = text_(values.transport, 15, true);
-  if (!TRANSPORT.includes(transport)) throw new Error('이동수단을 선택해 주세요.');
+  if (!TRANSPORT.includes(transport) && transport !== previousTransport) throw new Error('이동수단을 선택해 주세요.');
   return {day, start, end, transport, dest: text_(values.dest, 120, true), activity: text_(values.activity, 500, true)};
 }
 
