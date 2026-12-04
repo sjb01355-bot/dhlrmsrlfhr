@@ -82,6 +82,7 @@ function loadMonthlyFieldwork(authorId, month) {
     .map(row => {
       const record = {state: 'done'};
       fields.forEach(field => {record[field] = row[field] || '';});
+      if (row.authorId === actor.id) record.version = row.version;
       return record;
     });
 }
@@ -122,6 +123,12 @@ function changeFieldwork(input) {
       if (op === 'delete') {
         row.state = 'deleted';
         action = '외근 기록 삭제';
+      } else if (op === 'editText' && displayState_(row.state) === 'done') {
+        const dest = text_(values.dest, 120, true);
+        const activity = text_(values.activity, 500, true);
+        const reason = text_(values.reason, 500, row.actualStart !== row.start || row.actualEnd !== row.end);
+        Object.assign(row, {dest, activity, reason});
+        action = '외근 내용 수정';
       } else if (op === 'return' && displayState_(row.state) === 'ready') {
         const [actualStart, actualEnd] = interval_(values.actualStart, values.actualEnd);
         const reason = text_(values.reason, 500, actualStart !== row.start || actualEnd !== row.end);
