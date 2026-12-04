@@ -8,7 +8,9 @@ const LOG = ['id', 'date', 'team', 'authorId', 'state', 'recordJson'];
 const TRANSPORT = ['스파크', '레이', '아반떼', '카니발', '스타렉스', '자차'];
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index').setTitle('외근기록부');
+  return HtmlService.createHtmlOutputFromFile('index')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setTitle('외근기록부');
 }
 
 // Run in the Apps Script editor of the designated spreadsheet.
